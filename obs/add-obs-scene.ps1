@@ -19,8 +19,8 @@
          ModernHUD Gaming        the scene to stream or record
            Game Capture          any full-screen game; the RTSS HUD is drawn
                                  inside the game, so it shows up on stream
-           Display Capture       hidden fallback for games Game Capture
-                                 can't hook; show it and hide Game Capture
+           Display Capture       the desktop, under Game Capture, so the scene is never black;
+                                 a game covers it once Game Capture hooks it
            Camera                round webcam, bottom left (the HUD styles
                                  sit at the top and the right)
            Guest Camera          hidden; show it when you have a guest and
@@ -266,12 +266,43 @@ if ($faceTracker) {
     $camFilters += New-ObsFilter 'Face Tracker' 'face_tracker_filter' 'face_tracker_filter' @{ aspect = '1:1' }
     Write-Ok 'Face Tracker plugin found: the webcam follows your face.'
 }
-$webcam = New-ObsSource "${Prefix}Webcam" 'dshow_input' @{ video_device_id = $camId; last_video_device_id = $camId } $camFilters
-$webcam.mixers = 255
+# Windows lets only one source use a webcam at a time. If the collection
+# already has a source for this camera, the new scene shows that one
+# (a source can be in many scenes) instead of opening the camera twice.
+$webcam = $null
+if ($camId) {
+    $webcam = $json.sources | Where-Object {
+        $_.id -eq 'dshow_input' -and $_.settings.PSObject.Properties['video_device_id'] -and $_.settings.video_device_id -eq $camId
+    } | Select-Object -First 1
+}
+$newSources = @()
+if ($webcam) {
+    Write-Ok "Using your existing webcam source '$($webcam.name)'."
+} else {
+    $webcam = New-ObsSource "${Prefix}Webcam" 'dshow_input' @{ video_device_id = $camId; last_video_device_id = $camId } $camFilters
+    $webcam.mixers = 255
+    $newSources += $webcam
+}
 $guestcam = New-ObsSource "${Prefix}Guest Webcam" 'dshow_input' @{}
 $guestcam.mixers = 255
 $game = New-ObsSource "${Prefix}Game Capture" 'game_capture' @{ capture_mode = 'any_fullscreen'; capture_overlays = $true }
-$display = New-ObsSource "${Prefix}Display Capture" 'monitor_capture' @{ capture_cursor = $true }
+# Display Capture needs a monitor id. Copy it from an existing Display
+# Capture if there is one; otherwise build it from the first monitor the
+# way Windows reports it (\?\DISPLAY#MODEL#instance#{monitor class}).
+$monId = ''
+$oldDisp = $json.sources | Where-Object { $_.id -eq 'monitor_capture' -and $_.settings.PSObject.Properties['monitor_id'] } | Select-Object -First 1
+if ($oldDisp) { $monId = $oldDisp.settings.monitor_id }
+else {
+    $mon = Get-PnpDevice -Class Monitor -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'OK' } | Select-Object -First 1
+    if ($mon) {
+        $parts = $mon.InstanceId -split '\'
+        if ($parts.Count -eq 3) {
+            $inst = $parts[2].ToLower() -replace 'uid(\d+)$', 'UID$1'
+            $monId = '\?\DISPLAY#' + $parts[1].ToUpper() + '#' + $inst + '#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}'
+        }
+    }
+}
+$display = New-ObsSource "${Prefix}Display Capture" 'monitor_capture' @{ capture_cursor = $true; monitor_id = $monId }
 
 # Helper scenes: the webcam fills a centred S x S square, cut round by the
 # mask.
@@ -286,13 +317,15 @@ $D = [Math]::Round($H * $Size / 100.0); $m = [Math]::Round($H * 0.025)
 $k = $D / $S
 $crop = @{ crop_left = [int](($W - $S) / 2); crop_right = [int]($W - $S - [int](($W - $S) / 2)); crop_top = [int](($H - $S) / 2); crop_bottom = [int]($H - $S - [int](($H - $S) / 2)); scale = @{ x = $k; y = $k } }
 $main = New-ObsScene $SceneName @(
-    (New-ObsItem $display 1 0 0 $false),
+    # Display Capture under Game Capture: you see the desktop until a
+    # full-screen game starts, then the game covers it.
+    (New-ObsItem $display 1 0 0 $true),
     (New-ObsItem $game 2 0 0 $true),
     (New-ObsItem $camScene 3 $m ($H - $m - $D) $true $crop),
     (New-ObsItem $guestScene 4 ($m + $D + $m) ($H - $m - $D) $false $crop)
 )
 
-$json.sources = @($json.sources) + @($webcam, $guestcam, $game, $display, $camScene, $guestScene, $main)
+$json.sources = @($json.sources) + $newSources + @($guestcam, $game, $display, $camScene, $guestScene, $main)
 $json.scene_order = @($json.scene_order) + @([pscustomobject]@{ name = $SceneName })
 $json.current_scene = $SceneName; $json.current_program_scene = $SceneName
 

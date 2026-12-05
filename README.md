@@ -113,7 +113,7 @@ If you stream or record with OBS Studio, `obs\add-obs-scene.bat` adds a ready-ma
 - **Game Capture** of any full-screen game. The HUD is drawn inside the game, so it shows on stream too.
 - **A round webcam, bottom left**, out of the way of the HUD styles at the top and right. It is cut round with `obs\CircularMask.png`, redrawn to fit your OBS canvas.
 - **A guest camera next to it, hidden.** Click its eye in OBS when you have a guest and pick their camera.
-- **Display Capture, hidden**, as a fallback for games Game Capture can't show.
+- **Display Capture underneath**, so you see the desktop until a game starts and Game Capture covers it.
 - If the [Face Tracker](https://obsproject.com/forum/resources/face-tracker.1294/) plugin is installed, the webcam follows your face.
 
 Close OBS, then double-click `obs\add-obs-scene.bat`. Your own scenes are not changed and the scene collection is backed up first (`*.modernhud-backup`). Options: `-Camera "Logitech"` picks a webcam by name, `-Size 30` makes the circle bigger (percent of the canvas height), and `-Remove` takes everything back out.
