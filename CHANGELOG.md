@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0 (2026-12)
+
+### Added
+- Optional OBS extra (`obs\add-obs-scene.bat`): adds a scene with game capture, a round webcam in the bottom-left corner and a hidden guest camera in the bottom-right corner to your existing OBS setup.
+- `undo-all.bat`: undoes everything the scripts changed, the RTSS HUD and the OBS scene, in one go.
+
 ## 2.0.0 (2026-12)
 
 A rewrite. The HUD is now built on your own PC from a settings file, so it shows your hardware and can be personalised without editing RTSS files.
@@ -18,7 +24,6 @@ A rewrite. The HUD is now built on your own PC from a settings file, so it shows
 - `tools\Capture-Screenshots.ps1`: end-to-end test on the real RTSS. It presses every hotkey on the Desktop Overlay Host, checks where each style appears, and saves the screenshots in `docs\screenshots`.
 - Columns line up exactly: the build measures every row with the real font and sizes `{TAB}` columns and glass panels to fit. Live numbers sit in fixed-width fields, so nothing shifts when a value gains a digit.
 - Filled frametime graph, scaled to your target FPS.
-- Optional OBS extra (`obs\add-obs-scene.bat`): adds a scene with game capture, a round webcam in the bottom-left corner and a hidden guest camera in the bottom-right corner to your existing OBS setup.
 - Graph Dashboard style: all the Corner Card stats plus the frametime graph.
 - `°C`, `%` and the `/` in VRAM and RAM are full size, so they line up with their numbers instead of dropping below them.
 - MIT `LICENSE` file.

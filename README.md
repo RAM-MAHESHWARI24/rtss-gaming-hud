@@ -122,6 +122,8 @@ Close OBS, then double-click `obs\add-obs-scene.bat`. Your own scenes are not ch
 
 Double-click **`uninstall.bat`**. It removes the HUD files and puts back every RTSS setting the installer changed. Settings you changed yourself since then are kept. The backup folder (`Backup_ModernHUD_...` inside your RTSS folder) stays, in case you want anything from it.
 
+To undo **everything** in one go, the HUD and the OBS scene, close OBS and double-click **`undo-all.bat`**. Add `-RtssOnly` or `-ObsOnly` to undo just one part. Your own OBS scenes and sources are never removed.
+
 ## Troubleshooting
 
 **The HUD doesn't appear.** Make sure RTSS is running (system tray) and press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>5</kbd> in case it's hidden. Some games with anti-cheat block all overlays.
