@@ -1,6 +1,16 @@
-# RTSS Modern HUD Suite
+# RTSS Gaming HUD: modern FPS overlay for RivaTuner Statistics Server
 
-Clean, modern in-game HUDs for **RivaTuner Statistics Server (RTSS)**: ten styles, five colour themes, and keyboard shortcuts to switch between them while you play. Streaming? An optional [OBS scene](#optional-obs-scene-for-streaming) adds a round webcam and a guest camera around your game.
+[![Latest release](https://img.shields.io/github/v/release/RAM-MAHESHWARI24/rtss-gaming-hud?sort=semver)](https://github.com/RAM-MAHESHWARI24/rtss-gaming-hud/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
+![RTSS 7.3+](https://img.shields.io/badge/RTSS-7.3%2B-orange)
+[![Stars](https://img.shields.io/github/stars/RAM-MAHESHWARI24/rtss-gaming-hud?style=social)](https://github.com/RAM-MAHESHWARI24/rtss-gaming-hud/stargazers)
+
+Clean, modern **in-game performance overlay** for **RivaTuner Statistics Server (RTSS)**: FPS, 1% / 0.1% lows, frametime graph, GPU and CPU temperature, usage, power, clocks, VRAM and RAM. Ten HUD styles, five colour themes, and hotkeys to switch between them while you play. Works with MSI Afterburner's RTSS on any NVIDIA, AMD or Intel PC. Streaming? An optional [OBS scene](#optional-obs-scene-for-streaming) adds a round webcam and a guest camera around your game.
+
+![Panorama HUD: FPS, lows, GPU, CPU, VRAM and RAM in two rows](docs/screenshots/01-panorama.png)
+
+**Install in one line** (PowerShell): `irm https://raw.githubusercontent.com/RAM-MAHESHWARI24/rtss-gaming-hud/main/get.ps1 | iex`. More options under [Install](#install). If it helps you, a star makes it easier for other gamers to find.
 
 - **Works on any PC.** Your GPU name, CPU name, VRAM and RAM sizes are read live by RTSS. Nothing is hard-coded to one laptop.
 - **Switch in-game.** Jump to three favourite styles or step through all ten, without leaving the game.
@@ -138,6 +148,17 @@ To undo **everything** in one go, the HUD and the OBS scene, close OBS and doubl
 
 More in [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md#troubleshooting).
 
+## FAQ
+
+**Does it work with MSI Afterburner?** Yes. Afterburner's on-screen display is drawn by RTSS, which comes with it. Install this suite into that RTSS; Afterburner's own OSD items can stay off, since the HUD reads the sensors itself.
+
+**Does it work on AMD and Intel GPUs and CPUs?** Yes. Names and sensors are read live by RTSS, nothing is hard-coded. On laptops with two GPUs, see `GpuIndex` in Troubleshooting.
+
+**Will it get me banned in online games?** It uses RTSS's normal overlay, the same one Afterburner users run in most games. Some anti-cheat systems block overlays; that is up to the game, not this suite.
+
+**Does the HUD show up in OBS, Discord or ShadowPlay recordings?** With Game Capture, yes: the HUD is drawn inside the game. The [OBS scene](#optional-obs-scene-for-streaming) sets that up for you.
+
+**Does it cost FPS?** No more than RTSS's own OSD; the overlay is refreshed twice a second by default (`RefreshMs` in the config).
 ## License
 
 [MIT](LICENSE). Free to use, change and share.
