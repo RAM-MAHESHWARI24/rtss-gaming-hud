@@ -127,6 +127,7 @@
         'slim-bar'
         'corner-card'
         'graph'
+        'graph-plus'
         'thermal'
         'benchmark'
         'fps-only'

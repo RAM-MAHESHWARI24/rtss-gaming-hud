@@ -1,9 +1,9 @@
 # RTSS Modern HUD Suite
 
-Clean, modern in-game HUDs for **RivaTuner Statistics Server (RTSS)**: nine styles, five colour themes, and keyboard shortcuts to switch between them while you play.
+Clean, modern in-game HUDs for **RivaTuner Statistics Server (RTSS)**: ten styles, five colour themes, and keyboard shortcuts to switch between them while you play.
 
 - **Works on any PC.** Your GPU name, CPU name, VRAM and RAM sizes are read live by RTSS. Nothing is hard-coded to one laptop.
-- **Switch in-game.** Jump to three favourite styles or step through all nine, without leaving the game.
+- **Switch in-game.** Jump to three favourite styles or step through all ten, without leaving the game.
 - **Warning colours.** Temperatures turn amber, then red with a `HOT` badge, at thresholds you choose. FPS changes colour when it drops below your target.
 - **Personalise without touching RTSS.** One commented settings file controls the theme, font, thresholds, favourites and hotkeys.
 - **Safe to try.** The installer saves your RTSS settings first and changes only what it needs. `uninstall.bat` puts everything back.
@@ -31,7 +31,7 @@ Windows asks for Administrator permission once. RTSS runs as Administrator, so t
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> | Favourite style 1 (default: Panorama) |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>2</kbd> | Favourite style 2 (default: Corner Card) |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>3</kbd> | Favourite style 3 (default: FPS Only) |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>4</kbd> | Next style: steps through all nine |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>4</kbd> | Next style: steps through all ten |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>5</kbd> | Hide / show the HUD |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | Framerate limiter on / off |
 
@@ -55,7 +55,7 @@ Themes: **Arctic** (ice blue, the default), **Neon** (acid green and magenta), *
 
 ### Screenshots
 
-All nine styles in the Arctic theme, captured by [`tools/Capture-Screenshots.ps1`](tools/Capture-Screenshots.ps1) while it pressed every hotkey (RTX 3070 laptop, 2560x1600). Shown over a plain background so the text is easy to see; in a game the see-through styles float over the picture.
+All ten styles in the Arctic theme, captured by [`tools/Capture-Screenshots.ps1`](tools/Capture-Screenshots.ps1) while it pressed every hotkey (RTX 3070 laptop, 2560x1600). Shown over a plain background so the text is easy to see; in a game the see-through styles float over the picture.
 
 **Panorama**
 
@@ -73,9 +73,11 @@ All nine styles in the Arctic theme, captured by [`tools/Capture-Screenshots.ps1
 | :---: | :---: | :---: |
 | ![Corner Card](docs/screenshots/04-corner-card.png) | ![Frametime Graph](docs/screenshots/05-graph.png) | ![Benchmark](docs/screenshots/07-benchmark.png) |
 
-| Thermal Watch | FPS Only | Stealth |
+| Graph Dashboard | Thermal Watch | FPS Only |
 | :---: | :---: | :---: |
-| ![Thermal Watch](docs/screenshots/06-thermal.png) | ![FPS Only](docs/screenshots/08-fps-only.png) | ![Stealth](docs/screenshots/09-stealth.png) |
+| ![Graph Dashboard](docs/screenshots/10-graph-plus.png) | ![Thermal Watch](docs/screenshots/06-thermal.png) | ![FPS Only](docs/screenshots/08-fps-only.png) |
+
+![Stealth](docs/screenshots/09-stealth.png)
 
 ## Personalise
 

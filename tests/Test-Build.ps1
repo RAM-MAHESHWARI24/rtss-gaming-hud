@@ -287,7 +287,7 @@ try {
 
     $favOnlyCycle = $baseConfig.Replace("'corner-card', 'fps-only')", "'corner-card', 'thermal')")
     $box = New-Sandbox 'cycle-trim'
-    $trimmed = $favOnlyCycle -replace "(?m)^\s+'(panorama-xl|slim-bar|graph|benchmark|fps-only|stealth)'\r?\n", ''
+    $trimmed = $favOnlyCycle -replace "(?m)^\s+'(panorama-xl|slim-bar|graph|graph-plus|benchmark|fps-only|stealth)'\r?\n", ''
     $s2 = Invoke-SandboxBuild $box $trimmed
     Assert ($s2.Cycle.Count -eq 3 -and $s2.Decks[2].StyleId -eq 'thermal') 'shorter Cycle and different favourite build'
     $lines = [System.IO.File]::ReadAllLines((Join-Path $s2.OutputDir 'ModernHUD\fav3-01-text.txt'), $cp1252)

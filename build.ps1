@@ -434,8 +434,8 @@ function Resolve-Token([string]$Name, [string]$Arg) {
         # ---- GPU
         'GPU'        { return $G }
         'GPU_NAME'   { return "<C=$($T.Gpu)>$gpuName<C>" }
-        'GPU_TEMP'   { return $dynGpuT + (Fld 2 "%$G temperature%") + "<S=-70>${Deg}C<S><C>" }
-        'GPU_LOAD'   { return "<C=$($T.Gpu)>" + (Fld 3 "%$G usage%") + '<S=-70>%<S><C>' }
+        'GPU_TEMP'   { return $dynGpuT + (Fld 2 "%$G temperature%") + "${Deg}C<C>" }
+        'GPU_LOAD'   { return "<C=$($T.Gpu)>" + (Fld 3 "%$G usage%") + '%<C>' }
         'GPU_PWR'    { return "<C=$($T.Value)>" + (Fld 3 "%$G power%") + '<C>' + (Small 'W' 'Unit') }
         'GPU_CLK'    { return "<C=$($T.Value)>" + (Fld 4 "%$G clock%") + '<C>' + (Small 'MHz' 'Unit') }
         'GPU_MEMCLK' { return "<C=$($T.Value)>" + (Fld 4 "%$G memory clock%") + '<C>' + (Small 'MHz' 'Unit') }
@@ -443,16 +443,16 @@ function Resolve-Token([string]$Name, [string]$Arg) {
         'HOT_GPU'    { if ($showBadges) { return "<IF GpuHot><C=$($T.Hot)><S=-70> HOT<S><C><IF>" } else { return '' } }
         # ---- CPU
         'CPU_NAME'   { return "<C=$($T.Cpu)>$cpuName<C>" }
-        'CPU_TEMP'   { return $dynCpuT + (Fld 2 '%CPU temperature%') + "<S=-70>${Deg}C<S><C>" }
-        'CPU_LOAD'   { return "<C=$($T.Cpu)>" + (Fld 3 '%CPU usage%') + '<S=-70>%<S><C>' }
+        'CPU_TEMP'   { return $dynCpuT + (Fld 2 '%CPU temperature%') + "${Deg}C<C>" }
+        'CPU_LOAD'   { return "<C=$($T.Cpu)>" + (Fld 3 '%CPU usage%') + '%<C>' }
         'CPU_PWR'    { return "<C=$($T.Value)>" + (Fld 3 '%CPU power%') + '<C>' + (Small 'W' 'Unit') }
         'CPU_CLK'    { return "<C=$($T.Value)>" + (Fld 4 '%CPU clock%') + '<C>' + (Small 'MHz' 'Unit') }
         'HOT_CPU'    { if ($showBadges) { return "<IF CpuHot><C=$($T.Hot)><S=-70> HOT<S><C><IF>" } else { return '' } }
         # ---- memory
-        'VRAM'     { return $dynVram + (Fld 3 "%$G memory usage%") + "<S=-70> / <S>%$G total memory%<S=-70> GB<S><C>" }
-        'VRAM_PCT' { return $dynVram + (Fld 3 "%$G memory usage percent%") + '<S=-70>%<S><C>' }
-        'RAM'      { return "<C=$($T.Ram)>" + (Fld 3 '%RAM usage%') + '<S=-70> / <S>%Total RAM%<S=-70> GB<S><C>' }
-        'RAM_PCT'  { return "<C=$($T.Ram)>" + (Fld 3 '%RAM usage percent%') + '<S=-70>%<S><C>' }
+        'VRAM'     { return $dynVram + (Fld 3 "%$G memory usage%") + "/%$G total memory%<S=-70> GB<S><C>" }
+        'VRAM_PCT' { return $dynVram + (Fld 3 "%$G memory usage percent%") + '%<C>' }
+        'RAM'      { return "<C=$($T.Ram)>" + (Fld 3 '%RAM usage%') + '/%Total RAM%<S=-70> GB<S><C>' }
+        'RAM_PCT'  { return "<C=$($T.Ram)>" + (Fld 3 '%RAM usage percent%') + '%<C>' }
         # ---- info
         'API'  { return "<C=$($T.Value)><API><C>" }
         'RES'  { return "<C=$($T.Value)><RES><C>" }
