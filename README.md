@@ -106,6 +106,18 @@ The switcher saves your choices to `config\hud.config.local.psd1`, so updates ne
 
 To change what a style shows, or to make your own, see **[docs/CUSTOMIZING.md](docs/CUSTOMIZING.md)**. Each style is a short file in `styles\` written with readable tokens like `{FPS}` and `{GPU_TEMP}`.
 
+## Optional: OBS scene for streaming
+
+If you stream or record with OBS Studio, `obs\add-obs-scene.bat` adds a ready-made scene to your existing OBS setup:
+
+- **Game Capture** of any full-screen game. The HUD is drawn inside the game, so it shows on stream too.
+- **A round webcam, bottom left**, out of the way of the HUD styles at the top and right. It is cut round with `obs\CircularMask.png`, redrawn to fit your OBS canvas.
+- **A guest camera next to it, hidden.** Click its eye in OBS when you have a guest and pick their camera.
+- **Display Capture, hidden**, as a fallback for games Game Capture can't show.
+- If the [Face Tracker](https://obsproject.com/forum/resources/face-tracker.1294/) plugin is installed, the webcam follows your face.
+
+Close OBS, then double-click `obs\add-obs-scene.bat`. Your own scenes are not changed and the scene collection is backed up first (`*.modernhud-backup`). Options: `-Camera "Logitech"` picks a webcam by name, `-Size 30` makes the circle bigger (percent of the canvas height), and `-Remove` takes everything back out.
+
 ## Uninstall
 
 Double-click **`uninstall.bat`**. It removes the HUD files and puts back every RTSS setting the installer changed. Settings you changed yourself since then are kept. The backup folder (`Backup_ModernHUD_...` inside your RTSS folder) stays, in case you want anything from it.
