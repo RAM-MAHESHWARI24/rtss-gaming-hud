@@ -19,10 +19,13 @@
     Height     = 0
 
     # Lines are right-aligned because the HUD hugs the right edge.
+    # A small table: {TAB} starts the value column, which the build lines up
+    # across all rows. HOT badges go last so they don't shift the columns.
     Rows = @(
-        '{GPU_NAME}   {GPU_TEMP}{HOT_GPU}   {GPU_LOAD}   {GPU_PWR}   {GPU_CLK}'
-        '{CPU_NAME}   {CPU_TEMP}{HOT_CPU}   {CPU_LOAD}   {CPU_PWR}   {CPU_CLK}'
-        '{L:VRAM} {VRAM}   {L:RAM} {RAM}'
-        '{FPS}'
+        '{GPU_NAME}{TAB}{GPU_TEMP}  {GPU_LOAD}  {GPU_PWR}  {GPU_CLK}{HOT_GPU}'
+        '{CPU_NAME}{TAB}{CPU_TEMP}  {CPU_LOAD}  {CPU_PWR}  {CPU_CLK}{HOT_CPU}'
+        '{L:VRAM}{TAB}{VRAM}'
+        '{L:RAM}{TAB}{RAM}'
+        '{L:FPS}{TAB}{FPS}'
     )
 }

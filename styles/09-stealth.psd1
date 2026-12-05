@@ -19,8 +19,8 @@
     Width      = 0
     Height     = 0
 
-    # <FR> is the raw RTSS framerate tag. {DIM:...} paints text in the Dim colour.
+    # {FPS_N} is the plain framerate number, so {C:Dim} can colour it.
     Rows = @(
-        '{C:Dim}<FR>{S:-70} FPS{/S}{/C}   {GPU_TEMP}   {CPU_TEMP}'
+        '{C:Dim}{FPS_N}{S:-70} FPS{/S}{/C}   {GPU_TEMP}   {CPU_TEMP}'
     )
 }

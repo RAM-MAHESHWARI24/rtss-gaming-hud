@@ -21,7 +21,7 @@
     Height     = 0
 
     Rows = @(
-        '{FPS_BIG}   {LOW1}{SEP}{GPU_NAME}  {GPU_TEMP}  {GPU_LOAD}{HOT_GPU}{SEP}{CPU_NAME}  {CPU_TEMP}  {CPU_LOAD}{HOT_CPU}{SEP}{L:VRAM} {VRAM}'
-        '{AVG}   {LOW01}{SEP}{L:PWR} {GPU_PWR}  {L:CLK} {GPU_CLK}{SEP}{L:PWR} {CPU_PWR}  {L:CLK} {CPU_CLK}{SEP}{L:RAM} {RAM}'
+        '{FPS_BIG}   {LOW1}{TAB}{SEP}{GPU_NAME}  {GPU_TEMP}  {GPU_LOAD}{HOT_GPU}{TAB}{SEP}{CPU_NAME}  {CPU_TEMP}  {CPU_LOAD}{HOT_CPU}{TAB}{SEP}{L:VRAM} {VRAM}'
+        '{AVG}   {LOW01}{TAB}{SEP}{L:PWR} {GPU_PWR}  {L:CLK} {GPU_CLK}{TAB}{SEP}{L:PWR} {CPU_PWR}  {L:CLK} {CPU_CLK}{TAB}{SEP}{L:RAM} {RAM}'
     )
 }

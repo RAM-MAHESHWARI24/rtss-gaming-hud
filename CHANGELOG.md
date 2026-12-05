@@ -15,6 +15,9 @@ A rewrite. The HUD is now built on your own PC from a settings file, so it shows
 - `switch-hud.bat`: menu and command-line options for theme, start style, favourites and FPS limit.
 - One-line web install (`get.ps1`).
 - `tests\Test-Build.ps1`: offline checks of the generated files.
+- `tools\Capture-Screenshots.ps1`: end-to-end test on the real RTSS. It presses every hotkey on the Desktop Overlay Host, checks where each style appears, and saves the screenshots in `docs\screenshots`.
+- Columns line up exactly: the build measures every row with the real font and sizes `{TAB}` columns and glass panels to fit. Live numbers sit in fixed-width fields, so nothing shifts when a value gains a digit.
+- Filled frametime graph, scaled to your target FPS.
 - MIT `LICENSE` file.
 
 ### Changed
@@ -27,6 +30,7 @@ A rewrite. The HUD is now built on your own PC from a settings file, so it shows
 ### Removed
 - The nine fixed v1 layouts. The installer moves the old files into its backup folder; `uninstall.bat` brings them back.
 - `.ovx` files (not needed) and `push-to-github.bat`.
+- The v1 screenshots; `docs\screenshots` now holds one PNG per v2 style.
 
 ## 1.0.0
 

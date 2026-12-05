@@ -653,4 +653,228 @@ function ConvertTo-Psd1Text {
 
 #endregion
 
+#region ---------------------------------------------------------------- Text measuring and hardware names
+
+# The build measures text the way RTSS draws it, so it can size glass panels
+# and line up columns. RTSS places each character using the font's GDI
+# "ABC" widths (space before the glyph, the glyph, space after it), but
+# never lets a glyph touch or overlap its neighbours: a side shorter than
+# 1 px counts as 1 px. Spaces keep their normal width. Text smaller than
+# the font is the full-size characters shrunk, each rounded to whole
+# pixels. Checked on screen with RTSS 7.3.7 at 70%, 85%, 100% and 130%:
+# within 1-2 px for every label the styles use, where plain GDI text width
+# can be 6 px short (e.g. "RTX 3070").
+if (-not ('HudTextGdi' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+public static class HudTextGdi
+{
+    [StructLayout(LayoutKind.Sequential)] struct ABC { public int A; public uint B; public int C; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct TEXTMETRIC
+    {
+        public int tmHeight, tmAscent, tmDescent, tmInternalLeading, tmExternalLeading, tmAveCharWidth,
+                   tmMaxCharWidth, tmWeight, tmOverhang, tmDigitizedAspectX, tmDigitizedAspectY;
+        public char tmFirstChar, tmLastChar, tmDefaultChar, tmBreakChar;
+        public byte tmItalic, tmUnderlined, tmStruckOut, tmPitchAndFamily, tmCharSet;
+    }
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr CreateFont(int h, int w, int esc, int orient, int weight, uint italic, uint underline,
+        uint strike, uint charset, uint outPrec, uint clipPrec, uint quality, uint pitch, string face);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr hdc, IntPtr obj);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern bool GetCharABCWidthsW(IntPtr hdc, uint first, uint last, [Out] ABC[] abc);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern bool GetTextMetrics(IntPtr hdc, out TEXTMETRIC tm);
+
+    static IntPtr dc = IntPtr.Zero;
+    static readonly Dictionary<string, IntPtr> fonts = new Dictionary<string, IntPtr>();
+    static readonly Dictionary<string, int> advances = new Dictionary<string, int>();
+
+    static string Use(string face, int px, int weight)
+    {
+        if (dc == IntPtr.Zero) dc = CreateCompatibleDC(IntPtr.Zero);
+        string key = face + "|" + px + "|" + weight;
+        IntPtr f;
+        if (!fonts.TryGetValue(key, out f))
+        {
+            // Negative height = character (em) height, like RTSS's FontHeight.
+            // DEFAULT_CHARSET, ANTIALIASED_QUALITY.
+            f = CreateFont(-Math.Max(1, px), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, face);
+            fonts[key] = f;
+        }
+        SelectObject(dc, f);
+        return key;
+    }
+
+    static int Advance(string key, char ch)
+    {
+        string k = key + "|" + (int)ch;
+        int adv;
+        if (!advances.TryGetValue(k, out adv))
+        {
+            ABC[] abc = new ABC[1];
+            GetCharABCWidthsW(dc, ch, ch, abc);
+            if (ch == ' ' || ch == (char)160) adv = abc[0].A + (int)abc[0].B + abc[0].C;
+            else adv = Math.Max(1, abc[0].A) + (int)abc[0].B + Math.Max(1, abc[0].C);
+            advances[k] = adv;
+        }
+        return adv;
+    }
+
+    public static int Width(string face, int px, int weight, string text)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        string key = Use(face, px, weight);
+        int total = 0;
+        foreach (char ch in text) total += Advance(key, ch);
+        return total;
+    }
+
+    // Text drawn smaller than its font: RTSS shrinks each character of the
+    // full-size font and rounds its width to whole pixels.
+    public static int ScaledWidth(string face, int px, int weight, string text, double scale)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        string key = Use(face, px, weight);
+        int total = 0;
+        foreach (char ch in text) total += (int)Math.Round(Advance(key, ch) * scale, MidpointRounding.AwayFromZero);
+        return total;
+    }
+
+    public static int LineHeight(string face, int px, int weight)
+    {
+        Use(face, px, weight);
+        TEXTMETRIC tm;
+        GetTextMetrics(dc, out tm);
+        return tm.tmHeight;
+    }
+}
+'@
+}
+
+function Measure-HudTextPx {
+    <#
+    .SYNOPSIS
+        Width in pixels of plain text as RTSS draws it in the given font.
+    .PARAMETER Height
+        Character height in pixels (RTSS FontHeight without the minus sign).
+    .PARAMETER Scale
+        For text RTSS draws smaller than the font (a size below 100%):
+        each character's width is scaled by this and rounded, as RTSS does.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$Face,
+        [Parameter(Mandatory)][int]$Height,
+        [Parameter(Mandatory)][int]$Weight,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Text,
+        [double]$Scale = 1.0
+    )
+    if ($Scale -ne 1.0) { return [HudTextGdi]::ScaledWidth($Face, $Height, $Weight, $Text, $Scale) }
+    return [HudTextGdi]::Width($Face, $Height, $Weight, $Text)
+}
+
+function Get-HudLineHeightPx {
+    <#
+    .SYNOPSIS
+        Height in pixels of one line of text, which is also the height RTSS
+        uses for one "line" of a layer box (ExtentY).
+    #>
+    param([Parameter(Mandatory)][string]$Face, [Parameter(Mandatory)][int]$Height, [Parameter(Mandatory)][int]$Weight)
+    return [HudTextGdi]::LineHeight($Face, $Height, $Weight)
+}
+
+function ConvertTo-RtssCpuName {
+    <#
+    .SYNOPSIS
+        Shortens a CPU brand string the same way RTSS does for its %CPU% and
+        %CPUShort% macros (copied from the RTSS SDK, HAL.cpp PackCPUString).
+    .EXAMPLE
+        ConvertTo-RtssCpuName 'AMD Ryzen 7 6800H with Radeon Graphics' -Short   # R7 6800H
+    #>
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Name, [switch]$Short)
+    $s = $Name
+    foreach ($cut in 'AMD', 'Quad-Core', 'Six-Core', 'Eight-Core', ' 6-Core', ' 8-Core', ' 12-Core', ' 16-Core', ' 24-Core', ' 32-Core',
+                     'Processor', 'with Radeon Graphics', 'Intel(R)', 'Core(TM)2 Duo', 'Core(TM)2 Quad', 'Core(TM)', 'CPU',
+                     '11th Gen', '12th Gen', '13th Gen', 'Intel Core') {
+        $s = $s.Replace($cut, '')
+    }
+    if ($Short) {
+        $s = $s.Replace('Ryzen 3', 'R3').Replace('Ryzen 5', 'R5').Replace('Ryzen 7', 'R7').Replace('Ryzen 9', 'R9').Replace('Ryzen Threadripper', 'TR')
+        $at = $s.IndexOf('@')
+        if ($at -ge 0) { $s = $s.Substring(0, $at) }
+    }
+    return (($s -replace ' {2,}', ' ').Trim())
+}
+
+function ConvertTo-RtssGpuName {
+    <#
+    .SYNOPSIS
+        Shortens a GPU name the same way RTSS does for its %GPU% macro
+        (copied from the RTSS SDK, HAL.cpp PackGPUString).
+    .EXAMPLE
+        ConvertTo-RtssGpuName 'NVIDIA GeForce RTX 3070 Laptop GPU'   # RTX 3070
+    #>
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Name)
+    $s = $Name
+    foreach ($cut in 'Intel(R)', 'Graphics', 'NVIDIA', 'GeForce', 'ATI', 'AMD', 'Radeon', 'Series', '(TM)', 'Laptop GPU') {
+        $s = $s.Replace($cut, '')
+    }
+    return (($s -replace ' {2,}', ' ').Trim())
+}
+
+function Get-HudHardwareInfo {
+    <#
+    .SYNOPSIS
+        Reads CPU, GPU and memory details from Windows, used only to estimate
+        how wide RTSS's hardware names and totals will be on screen. RTSS
+        itself fills in the real values while the HUD runs.
+    .OUTPUTS
+        Object with CpuName, Gpus (full names, in the order RTSS numbers
+        them: NVIDIA, then AMD, then others), GpuMemoryGB (same order) and
+        RamGB. Missing values fall back to typical ones.
+    #>
+    $info = [pscustomobject]@{ CpuName = 'Intel Core i7-13700K'; Gpus = @('NVIDIA GeForce RTX 4070'); GpuMemoryGB = @(12.0); RamGB = 32.0 }
+    try {
+        $cpu = Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop | Select-Object -First 1
+        if ($cpu -and $cpu.Name) { $info.CpuName = ([string]$cpu.Name).Trim() }
+    } catch { }
+    try {
+        $sticks = @(Get-CimInstance -ClassName Win32_PhysicalMemory -ErrorAction Stop)
+        $total = ($sticks | Measure-Object -Property Capacity -Sum).Sum
+        if ($total) { $info.RamGB = [Math]::Round($total / 1GB, 1) }
+    } catch { }
+    try {
+        $names = @(Get-CimInstance -ClassName Win32_VideoController -ErrorAction Stop | ForEach-Object { [string]$_.Name } | Where-Object { $_ })
+        # RTSS's hardware monitor lists NVIDIA cards first (NVAPI), then AMD
+        # (ADL), then the rest, so on a laptop GPU1 is the discrete card.
+        $rank = { param($n) if ($n -match 'NVIDIA') { 0 } elseif ($n -match 'AMD|Radeon') { 1 } else { 2 } }
+        $ordered = @($names | Sort-Object { & $rank $_ })
+        if ($ordered.Count) {
+            $info.Gpus = $ordered
+            $mem = @()
+            $class = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+            foreach ($n in $ordered) {
+                $gb = 0.0
+                foreach ($key in @(Get-ChildItem -Path $class -ErrorAction SilentlyContinue)) {
+                    $p = Get-ItemProperty -Path $key.PSPath -ErrorAction SilentlyContinue
+                    if ($p -and ($p.PSObject.Properties.Name -contains 'DriverDesc') -and $p.DriverDesc -eq $n -and
+                        ($p.PSObject.Properties.Name -contains 'HardwareInformation.qwMemorySize')) {
+                        $gb = [Math]::Round([double]$p.'HardwareInformation.qwMemorySize' / 1GB, 1)
+                        break
+                    }
+                }
+                if ($gb -le 0) { $gb = 12.0 }
+                $mem += $gb
+            }
+            $info.GpuMemoryGB = $mem
+        }
+    } catch { }
+    return $info
+}
+
+#endregion
+
 Export-ModuleMember -Function *-*

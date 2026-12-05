@@ -132,6 +132,11 @@ foreach ($file in (Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'styles')
     if (-not $Anchors.Contains($anchor)) { throw "$where : Anchor '$anchor' must be one of: $($Anchors.Keys -join ', ')." }
     $bg = [string](Get-Setting $s 'Background' 'None')
     if ($bg -notin 'None', 'Glass') { throw "$where : Background must be 'None' or 'Glass'." }
+    if ($bg -eq 'Glass' -and $anchor -ne 'TopLeft') {
+        # RTSS moves a layer by its left/top margins after pinning it, so a
+        # panel can only keep its gap from the screen edge in the top-left.
+        throw "$where : Background = 'Glass' works only with Anchor = 'TopLeft' (RTSS cannot keep a gap between a panel and the right or bottom edge). Use Background = 'None' for other positions."
+    }
 
     $styles[$s.Id] = @{
         Id          = $s.Id
@@ -178,7 +183,10 @@ if ($gpuIndex -lt 1 -or $gpuIndex -gt 8) { throw "GpuIndex must be between 1 and
 $G = "GPU$gpuIndex"
 
 $gpuNameSetting = [string](Get-Setting $config 'GpuName' 'Auto')
-if ($gpuNameSetting -ieq 'Auto') { $gpuName = "%$G%" } else { $gpuName = $gpuNameSetting }
+# RTSS names the first GPU %GPU% and the others %GPU2%, %GPU3%...
+# (there is no %GPU1%), although the sensors are "GPU1 ...", "GPU2 ...".
+if ($gpuIndex -eq 1) { $gpuMacro = '%GPU%' } else { $gpuMacro = "%GPU$gpuIndex%" }
+if ($gpuNameSetting -ieq 'Auto') { $gpuName = $gpuMacro } else { $gpuName = $gpuNameSetting }
 $cpuNameSetting = [string](Get-Setting $config 'CpuName' 'AutoShort')
 if ($cpuNameSetting -ieq 'Auto') { $cpuName = '%CPU%' }
 elseif ($cpuNameSetting -ieq 'AutoShort') { $cpuName = '%CPUShort%' }
@@ -209,6 +217,36 @@ if ([string]$fontSizeSetting -ieq 'Auto') {
     if ($fontHeight -gt -8 -or $fontHeight -lt -120) { throw "FontSize must be 'Auto' or a number between -8 and -120 (it is $fontSizeSetting)." }
     $fontNote = 'from config'
 }
+
+# --- Measuring (used to size glass panels and line up columns)
+# RTSS measures boxes and fixed-width fields in "symbols" and "lines". One
+# line is the font's line height. One symbol is 0.659 x the font height:
+# measured on screen with RTSS 7.3.7 (21.1 px at FontHeight -32, Bahnschrift
+# Bold). Text widths come from the font's Windows (GDI) glyph metrics, used
+# the way RTSS uses them (see Measure-HudTextPx in lib\ModernHud.psm1).
+$basePx  = [Math]::Abs($fontHeight)
+$symPx   = 0.659 * $basePx
+$linePx  = [double](Get-HudLineHeightPx -Face $fontFace -Height $basePx -Weight $fontWeight)
+$hw      = Get-HudHardwareInfo
+$gpuSlot = [Math]::Min($gpuIndex, $hw.Gpus.Count) - 1
+# What RTSS will print for each macro, so the build knows how wide it is.
+$MacroSamples = @{
+    '%GPU%'       = (ConvertTo-RtssGpuName $hw.Gpus[0])
+    '%GPUFull%'   = $hw.Gpus[0]
+    '%CPU%'       = (ConvertTo-RtssCpuName $hw.CpuName)
+    '%CPUShort%'  = (ConvertTo-RtssCpuName $hw.CpuName -Short)
+    '%CPUFull%'   = $hw.CpuName
+    '%RAM%'       = ('{0}GB' -f [Math]::Round($hw.RamGB))
+    '%VRAM%'      = ('{0}GB' -f [Math]::Round($hw.GpuMemoryGB[0]))
+    '%Driver%'    = '566.36'
+}
+for ($i = 1; $i -lt $hw.Gpus.Count; $i++) {
+    $MacroSamples["%GPU$($i + 1)%"] = ConvertTo-RtssGpuName $hw.Gpus[$i]
+    $MacroSamples["%GPU$($i + 1)Full%"] = $hw.Gpus[$i]
+    $MacroSamples["%VRAM$($i + 1)%"] = '{0}GB' -f [Math]::Round($hw.GpuMemoryGB[$i])
+}
+$vramTotalSample = $hw.GpuMemoryGB[$gpuSlot].ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)
+$ramTotalSample  = ([double]$hw.RamGB).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)
 
 # --- Target FPS (for FPS colours and graph scale)
 $targetSetting = Get-Setting $config 'TargetFps' 'Auto'
@@ -323,12 +361,15 @@ $catalog = Get-SourceCatalog
 
 #region ---------------------------------------------------------------- 4. Token expansion
 
-function Format-DynColor([string]$Source, [object[]]$Ranges) {
-    # RTSS dynamic colour: <C=colour,min,max,colour,min,max,...,(source,flags)>
-    # An empty min/max means "open ended". The last range always has an empty
-    # max, so the text before "(" ends with a comma, matching RTSS's own files.
+function Format-DynColor([string]$Value, [object[]]$Ranges) {
+    # RTSS dynamic colour: <C=colour,min,max,colour,min,max,...(value,flags)>
+    # An empty min/max means "open ended". RTSS itself only understands a
+    # number or one of its own counters (FR, FT, FRAVG...) as the value, so a
+    # sensor is passed as its %macro%: the Overlay Editor replaces it with the
+    # live reading before RTSS reads the tag, e.g. (%GPU1 temperature%,0)
+    # becomes (72,0). Flags 0 = solid colours, no blending between ranges.
     $parts = foreach ($r in $Ranges) { '{0},{1},{2}' -f $r[0], $r[1], $r[2] }
-    return '<C=' + ($parts -join ',') + "($Source,0)>"
+    return '<C=' + ($parts -join ',') + "($Value,0)>"
 }
 
 function Small([string]$Text, [string]$Colour) {
@@ -336,10 +377,26 @@ function Small([string]$Text, [string]$Colour) {
     return "<C=$($T[$Colour])><S=-70>$Text<S><C>"
 }
 
-$dynFps  = Format-DynColor 'Framerate' @(@($T.Hot, '', $fpsHotBelow), @($T.Warn, $fpsHotBelow, $fpsWarnBelow), @($T.Fps, $fpsWarnBelow, ''))
-$dynGpuT = Format-DynColor "$G temperature" @(@($T.Gpu, '', $gpuWarn), @($T.Warn, $gpuWarn, $gpuHot), @($T.Hot, $gpuHot, ''))
-$dynCpuT = Format-DynColor 'CPU temperature' @(@($T.Cpu, '', $cpuWarn), @($T.Warn, $cpuWarn, $cpuHot), @($T.Hot, $cpuHot, ''))
-$dynVram = Format-DynColor "$G memory usage percent" @(@($T.Vram, '', $vramFull), @($T.Hot, $vramFull, ''))
+function Fld([int]$Symbols, [string]$Value) {
+    # A live number in a fixed-width, right-aligned field: <A=-3>...<A> is
+    # 3 "symbols" wide whatever the value, so numbers don't make the rest of
+    # the line jump about as they change (99 -> 100) and columns stay lined
+    # up. The \r right after the tag is an invisible character that makes RTSS
+    # size the field in the current font size (RTSS's own text tables do the
+    # same).
+    return "<A=-$Symbols>\r$Value<A>"
+}
+
+function Get-GraphColour([string]$Colour) {
+    # The frametime graph is drawn filled, so make it a little see-through.
+    if ($Colour.Length -eq 8) { return $Colour }
+    return "C0$Colour"
+}
+
+$dynFps  = Format-DynColor 'FR' @(@($T.Hot, '', $fpsHotBelow), @($T.Warn, $fpsHotBelow, $fpsWarnBelow), @($T.Fps, $fpsWarnBelow, ''))
+$dynGpuT = Format-DynColor "%$G temperature%" @(@($T.Gpu, '', $gpuWarn), @($T.Warn, $gpuWarn, $gpuHot), @($T.Hot, $gpuHot, ''))
+$dynCpuT = Format-DynColor '%CPU temperature%' @(@($T.Cpu, '', $cpuWarn), @($T.Warn, $cpuWarn, $cpuHot), @($T.Hot, $cpuHot, ''))
+$dynVram = Format-DynColor "%$G memory usage percent%" @(@($T.Vram, '', $vramFull), @($T.Hot, $vramFull, ''))
 
 function Resolve-Token([string]$Name, [string]$Arg) {
     # Returns the RTSS hypertext for one {TOKEN}, or $null if unknown.
@@ -347,51 +404,55 @@ function Resolve-Token([string]$Name, [string]$Arg) {
     # placed anywhere without "leaking" style into the text after them.
     switch -CaseSensitive ($Name) {
         # ---- framerate
-        'FPS_V'    { return "$dynFps<FR><C>" }
-        'FPS'      { return "$dynFps<FR><C>" + (Small ' FPS' 'Unit') }
-        'FPS_BIG'  { return "$dynFps<S=130><FR><S><C>" + (Small ' FPS' 'Unit') }
-        'FPS_HUGE' { return "$dynFps<S=200><FR><S><C>" + (Small ' FPS' 'Unit') }
-        'LOW1_V'   { return "<C=$($T.Low)><FR10L><C>" }
-        'LOW1'     { return (Small '1% LOW ' 'Label') + "<C=$($T.Low)><FR10L><C>" }
-        'LOW01_V'  { return "<C=$($T.Low)><FR01L><C>" }
-        'LOW01'    { return (Small '0.1% LOW ' 'Label') + "<C=$($T.Low)><FR01L><C>" }
-        'AVG_V'    { return "<C=$($T.Avg)><FRAVG><C>" }
-        'AVG'      { return (Small 'AVG ' 'Label') + "<C=$($T.Avg)><FRAVG><C>" }
-        'MIN_V'    { return "<C=$($T.Value)><FRMIN><C>" }
-        'MAX_V'    { return "<C=$($T.Value)><FRMAX><C>" }
-        'FT'       { return "<C=$($T.Value)><FT><C>" + (Small ' ms' 'Unit') }
+        # (Numbers sit in fixed-width fields, see Fld: 3 = up to "999",
+        # 2 for temperatures, 4 for clocks.)
+        'FPS_V'    { return $dynFps + (Fld 3 '<FR>') + '<C>' }
+        'FPS_N'    { return (Fld 3 '<FR>') }
+        'FPS'      { return $dynFps + (Fld 3 '<FR>') + '<C>' + (Small ' FPS' 'Unit') }
+        'FPS_BIG'  { return "$dynFps<S=130>" + (Fld 3 '<FR>') + '<S><C>' + (Small ' FPS' 'Unit') }
+        'FPS_HUGE' { return "$dynFps<S=200>" + (Fld 3 '<FR>') + '<S><C>' + (Small ' FPS' 'Unit') }
+        'LOW1_V'   { return "<C=$($T.Low)>" + (Fld 3 '<FR10L>') + '<C>' }
+        'LOW1'     { return (Small '1% LOW ' 'Label') + "<C=$($T.Low)>" + (Fld 3 '<FR10L>') + '<C>' }
+        'LOW01_V'  { return "<C=$($T.Low)>" + (Fld 3 '<FR01L>') + '<C>' }
+        'LOW01'    { return (Small '0.1% LOW ' 'Label') + "<C=$($T.Low)>" + (Fld 3 '<FR01L>') + '<C>' }
+        'AVG_V'    { return "<C=$($T.Avg)>" + (Fld 3 '<FRAVG>') + '<C>' }
+        'AVG'      { return (Small 'AVG ' 'Label') + "<C=$($T.Avg)>" + (Fld 3 '<FRAVG>') + '<C>' }
+        'MIN_V'    { return "<C=$($T.Value)>" + (Fld 3 '<FRMIN>') + '<C>' }
+        'MAX_V'    { return "<C=$($T.Value)>" + (Fld 3 '<FRMAX>') + '<C>' }
+        'FT'       { return "<C=$($T.Value)>" + (Fld 3 '<FT>') + '<C>' + (Small ' ms' 'Unit') }
         'FT_GRAPH' {
             $w = 20
             if ($Arg) {
                 if ($Arg -notmatch '^\d+$' -or [int]$Arg -lt 4 -or [int]$Arg -gt 120) { throw "{FT_GRAPH:$Arg}: width must be a number from 4 to 120." }
                 $w = [int]$Arg
             }
-            # <G=source,width,height,margin,min,max,flags>; negative sizes are
-            # character cells; min/max are milliseconds; flags 0 = thin line.
-            return "<C=$($T.Graph)><G=Frametime,-$w,-2,1,0,$graphMaxMs,0><C>"
+            # <G=source,width,height,margin,min,max,flags>: negative width and
+            # height are symbols and lines, min/max are milliseconds, flags
+            # 1 = filled (an area chart, easier to read than a thin line).
+            return "<C=$(Get-GraphColour $T.Graph)><G=Frametime,-$w,-2,1,0,$graphMaxMs,1><C>"
         }
         # ---- GPU
         'GPU'        { return $G }
         'GPU_NAME'   { return "<C=$($T.Gpu)>$gpuName<C>" }
-        'GPU_TEMP'   { return "$dynGpuT%$G temperature%<S=-70>${Deg}C<S><C>" }
-        'GPU_LOAD'   { return "<C=$($T.Gpu)>%$G usage%<S=-70>%<S><C>" }
-        'GPU_PWR'    { return "<C=$($T.Value)>%$G power%<C>" + (Small 'W' 'Unit') }
-        'GPU_CLK'    { return "<C=$($T.Value)>%$G clock%<C>" + (Small 'MHz' 'Unit') }
-        'GPU_MEMCLK' { return "<C=$($T.Value)>%$G memory clock%<C>" + (Small 'MHz' 'Unit') }
-        'GPU_FAN'    { return "<C=$($T.Value)>%$G fan speed%<C>" + (Small '%' 'Unit') }
+        'GPU_TEMP'   { return $dynGpuT + (Fld 2 "%$G temperature%") + "<S=-70>${Deg}C<S><C>" }
+        'GPU_LOAD'   { return "<C=$($T.Gpu)>" + (Fld 3 "%$G usage%") + '<S=-70>%<S><C>' }
+        'GPU_PWR'    { return "<C=$($T.Value)>" + (Fld 3 "%$G power%") + '<C>' + (Small 'W' 'Unit') }
+        'GPU_CLK'    { return "<C=$($T.Value)>" + (Fld 4 "%$G clock%") + '<C>' + (Small 'MHz' 'Unit') }
+        'GPU_MEMCLK' { return "<C=$($T.Value)>" + (Fld 4 "%$G memory clock%") + '<C>' + (Small 'MHz' 'Unit') }
+        'GPU_FAN'    { return "<C=$($T.Value)>" + (Fld 3 "%$G fan speed%") + '<C>' + (Small '%' 'Unit') }
         'HOT_GPU'    { if ($showBadges) { return "<IF GpuHot><C=$($T.Hot)><S=-70> HOT<S><C><IF>" } else { return '' } }
         # ---- CPU
         'CPU_NAME'   { return "<C=$($T.Cpu)>$cpuName<C>" }
-        'CPU_TEMP'   { return "$dynCpuT%CPU temperature%<S=-70>${Deg}C<S><C>" }
-        'CPU_LOAD'   { return "<C=$($T.Cpu)>%CPU usage%<S=-70>%<S><C>" }
-        'CPU_PWR'    { return "<C=$($T.Value)>%CPU power%<C>" + (Small 'W' 'Unit') }
-        'CPU_CLK'    { return "<C=$($T.Value)>%CPU clock%<C>" + (Small 'MHz' 'Unit') }
+        'CPU_TEMP'   { return $dynCpuT + (Fld 2 '%CPU temperature%') + "<S=-70>${Deg}C<S><C>" }
+        'CPU_LOAD'   { return "<C=$($T.Cpu)>" + (Fld 3 '%CPU usage%') + '<S=-70>%<S><C>' }
+        'CPU_PWR'    { return "<C=$($T.Value)>" + (Fld 3 '%CPU power%') + '<C>' + (Small 'W' 'Unit') }
+        'CPU_CLK'    { return "<C=$($T.Value)>" + (Fld 4 '%CPU clock%') + '<C>' + (Small 'MHz' 'Unit') }
         'HOT_CPU'    { if ($showBadges) { return "<IF CpuHot><C=$($T.Hot)><S=-70> HOT<S><C><IF>" } else { return '' } }
         # ---- memory
-        'VRAM'     { return "$dynVram%$G memory usage%<S=-70> / <S>%$G total memory%<S=-70> GB<S><C>" }
-        'VRAM_PCT' { return "$dynVram%$G memory usage percent%<S=-70>%<S><C>" }
-        'RAM'      { return "<C=$($T.Ram)>%RAM usage%<S=-70> / <S>%Total RAM%<S=-70> GB<S><C>" }
-        'RAM_PCT'  { return "<C=$($T.Ram)>%RAM usage percent%<S=-70>%<S><C>" }
+        'VRAM'     { return $dynVram + (Fld 3 "%$G memory usage%") + "<S=-70> / <S>%$G total memory%<S=-70> GB<S><C>" }
+        'VRAM_PCT' { return $dynVram + (Fld 3 "%$G memory usage percent%") + '<S=-70>%<S><C>' }
+        'RAM'      { return "<C=$($T.Ram)>" + (Fld 3 '%RAM usage%') + '<S=-70> / <S>%Total RAM%<S=-70> GB<S><C>' }
+        'RAM_PCT'  { return "<C=$($T.Ram)>" + (Fld 3 '%RAM usage percent%') + '<S=-70>%<S><C>' }
         # ---- info
         'API'  { return "<C=$($T.Value)><API><C>" }
         'RES'  { return "<C=$($T.Value)><RES><C>" }
@@ -439,7 +500,9 @@ function Expand-StyleRow([string]$Row, [string]$Where) {
         # RTSS fills in only sensors this overlay declares; a name the build
         # does not know would silently show nothing.
         $name = $m.Groups[1].Value
-        if ($name -notmatch '^(GPU\d+|CPU|CPUShort)$' -and -not $catalog.Contains($name)) {
+        # Built-in hardware macros from RTSS (HAL.cpp). The first GPU has no
+        # number: %GPU%, %VRAM%, %Driver%; the others are %GPU2%, %VRAM2%...
+        if ($name -notmatch '^(GPU([2-9])?(Full)?|VRAM[2-9]?|Driver[2-9]?|CPU|CPUFull|CPUShort|RAM|Time12|Time24|Date)$' -and -not $catalog.Contains($name)) {
             Write-HudWarn "$Where : %$name% is not a sensor the build knows, so it will show nothing. Known sensors: $($catalog.Keys -join ', ')."
         }
     }
@@ -449,85 +512,291 @@ function Expand-StyleRow([string]$Row, [string]$Where) {
 
 #endregion
 
-#region ---------------------------------------------------------------- 5. Size estimation
+#region ---------------------------------------------------------------- 5. Measuring and lining up
 
-# Rough widths of live values, in character cells, used to size layer boxes.
-$MacroWidths = @(
-    @{ Pattern = '^%GPU\d+%$';           Width = 9 }
-    @{ Pattern = '^%CPUShort%$';         Width = 8 }
-    @{ Pattern = '^%CPU%$';              Width = 13 }
-    @{ Pattern = ' temperature%$';       Width = 2 }
-    @{ Pattern = ' percent%$';           Width = 2 }
-    @{ Pattern = ' fan speed%$';         Width = 2 }
-    @{ Pattern = ' usage%$';             Width = 3.5 }
-    @{ Pattern = ' power%$';             Width = 3 }
-    @{ Pattern = 'clock%$';              Width = 4 }
-    @{ Pattern = 'memory usage%$';       Width = 4 }
-    @{ Pattern = 'total memory%$';       Width = 4 }
-    @{ Pattern = '^%RAM usage%$';        Width = 4 }
-    @{ Pattern = '^%Total RAM%$';        Width = 4 }
-)
-$TagWidths = @{ '<FR>' = 3; '<FR10L>' = 3; '<FR01L>' = 3; '<FRAVG>' = 3; '<FRMIN>' = 3; '<FRMAX>' = 3; '<FT>' = 3.5; '<API>' = 5; '<RES>' = 9 }
-
-function Measure-Segment([string]$Text) {
-    # Returns @(width, height) of one piece of hypertext, in base-font cells.
-    $scale = 1.0; $width = 0.0; $height = 1.0
-    $tokens = [regex]::Matches($Text, '<[^<>]*>|%[A-Za-z0-9 ]+%|.')
-    foreach ($t in $tokens) {
-        $v = $t.Value
-        if ($v.Length -gt 1 -and $v[0] -eq '<') {
-            if ($v -match '^<S=(-?\d+)>$') { $scale = [Math]::Abs([int]$Matches[1]) / 100.0; $height = [Math]::Max($height, $scale); continue }
-            if ($v -eq '<S>') { $scale = 1.0; continue }
-            if ($v -match '^<G=[^,]+,-(\d+),-(\d+)') { $width += [int]$Matches[1]; $height = [Math]::Max($height, [int]$Matches[2]); continue }
-            if ($v -match '^<TIME') { $width += 5 * $scale; continue }
-            if ($TagWidths.ContainsKey($v)) { $width += $TagWidths[$v] * $scale }
-            continue
-        }
-        if ($v.Length -gt 1 -and $v[0] -eq '%') {
-            $known = $false
-            foreach ($mw in $MacroWidths) { if ($v -match $mw.Pattern) { $width += $mw.Width * $scale; $known = $true; break } }
-            if ($known) { continue }
-            # Not a macro, just text that happens to contain two % signs.
-            foreach ($ch in $v.ToCharArray()) { if (' .,:;|!il1/%'.Contains([string]$ch)) { $width += 0.5 * $scale } else { $width += 1.0 * $scale } }
-            continue
-        }
-        if (' .,:;|!il1/'.Contains($v)) { $width += 0.5 * $scale } else { $width += 1.0 * $scale }
-    }
-    return @($width, $height)
+# Stand-in text for RTSS's live counters, so the build knows how much room
+# they need where they are not inside a fixed-width field.
+$TagSamples = @{
+    '<FR>' = '144'; '<FR10L>' = '144'; '<FR01L>' = '144'; '<FRAVG>' = '144'; '<FRMIN>' = '144'; '<FRMAX>' = '144'
+    '<FT>' = '16.7'; '<FC>' = '12345'; '<API>' = 'Direct3D12'; '<ARCH>' = 'x64'; '<RES>' = '2560x1440'
+    '<APP>' = 'game.exe'; '<EXE>' = 'game.exe'
 }
 
-function Measure-Rows([string[]]$Rows) {
-    # Rows may contain \t (tab) column breaks; RTSS lines tab columns up
-    # across all rows of a layer, so measure each column separately.
-    $colWidths = @{}
-    $totalHeight = 0.0
-    foreach ($row in $Rows) {
-        $cols = $row -split '\\t'
-        $rowHeight = 1.0
-        for ($i = 0; $i -lt $cols.Count; $i++) {
-            $m = Measure-Segment $cols[$i]
-            if (-not $colWidths.ContainsKey($i) -or $colWidths[$i] -lt $m[0]) { $colWidths[$i] = $m[0] }
-            $rowHeight = [Math]::Max($rowHeight, $m[1])
+function Get-MacroSample([string]$Macro) {
+    # A typical value for a %macro% (with the % signs), or $null if RTSS
+    # will not replace it.
+    if ($MacroSamples.ContainsKey($Macro)) { return $MacroSamples[$Macro] }
+    $name = $Macro.Trim('%')
+    if (-not $catalog.Contains($name)) { return $null }
+    if ($name -match 'total memory$') { return $vramTotalSample }
+    if ($name -eq 'Total RAM') { return $ramTotalSample }
+    if ($name -match 'temperature$') { return '88' }
+    if ($name -match 'clock$') { return '2850' }
+    if ($name -match 'memory usage$|^RAM usage$') { return '10.5' }
+    return '100'
+}
+
+function Get-LayerFontPx([double]$Scale) {
+    # A layer's Size makes RTSS draw that layer with its own font, rounded
+    # DOWN to whole pixels: 130% of 32 px is 41 px, not 41.6 (measured).
+    return [int][Math]::Floor($basePx * $Scale + 1e-9)
+}
+
+function Get-LayerSymPx([double]$Scale) {
+    # One symbol (field and box unit) in a layer of that Size.
+    return 0.659 * (Get-LayerFontPx $Scale)
+}
+
+function Get-TextFont([bool]$AtLayer, [double]$Scale) {
+    # How RTSS draws text of a given size (measured on screen with RTSS
+    # 7.3.7). Returns @(fontPx, shrink, symbolPx):
+    #   bigger than 100% (a layer's Size or <S=n>): a font of its own,
+    #     floor(FontHeight x size) px, with symbols of 0.659 x that;
+    #   a layer's Size below 100%: the base font's characters shrunk to
+    #     floor(FontHeight x Size) px, symbols 0.659 x that;
+    #   <S=n> below 100: the base font shrunk by exactly n%, symbols too.
+    $floorPx = Get-LayerFontPx $Scale
+    if ($Scale -ge 1) { return @($floorPx, 1.0, (0.659 * $floorPx)) }
+    if ($AtLayer) { return @($basePx, ($floorPx / $basePx), (0.659 * $floorPx)) }
+    return @($basePx, $Scale, ($symPx * $Scale))
+}
+
+function Measure-HudRun([System.Text.StringBuilder]$Run, [object[]]$Font) {
+    # Width in pixels of plain text that is all one size. Empties $Run.
+    if ($Run.Length -eq 0) { return 0.0 }
+    $w = Measure-HudTextPx -Face $fontFace -Height $Font[0] -Weight $fontWeight -Text $Run.ToString() -Scale $Font[1]
+    [void]$Run.Clear()
+    return [double]$w
+}
+
+function Measure-HudText([string]$Text, [double]$LayerScale) {
+    # Returns @(width, height) in pixels of one row of RTSS hypertext drawn
+    # in a layer whose Size is $LayerScale (0.85 = 85%). It follows what RTSS
+    # does on screen (checked with RTSS 7.3.7):
+    #   Size    the layer's own text size (see Get-TextFont for how RTSS
+    #           turns sizes into fonts and symbol widths);
+    #   <S=n>   is n% of the base font (not of the layer);
+    #   <S>     goes back to the layer's own size;
+    #   <A=n>   a field is exactly |n| symbols wide, in the size it starts in;
+    #   <G=..>  a graph with negative width/height is that many symbols/lines;
+    #   <IF x>a<ELSE>b<IF>  only one branch shows, so it takes the room of
+    #           the wider one.
+    $scale = $LayerScale; $atLayer = $true; $tall = $LayerScale; $width = 0.0; $graphH = 0.0
+    $inField = $false
+    $run = New-Object System.Text.StringBuilder; $runFont = Get-TextFont $true $LayerScale
+    $ifStart = $null; $thenW = $null
+    foreach ($m in [regex]::Matches($Text, '<[^<>]*>|%[A-Za-z][A-Za-z0-9 ]*%|\\[rntb]|.')) {
+        $v = $m.Value
+        if ($inField) {
+            # A field's content takes no extra room, but a size set inside
+            # it is still in effect after it.
+            if ($v -eq '<A>') { $inField = $false }
+            elseif ($v -match '^<S=(-?\d+)>$') { $scale = [Math]::Abs([int]$Matches[1]) / 100.0; $atLayer = $false }
+            elseif ($v -eq '<S>') { $scale = $LayerScale; $atLayer = $true }
+            continue
         }
-        $totalHeight += $rowHeight
+        $plain = $null
+        $sym = (Get-TextFont $atLayer $scale)[2]
+        if ($v.Length -gt 1 -and $v[0] -eq '<') {
+            if ($v -match '^<IF[ >]' -or $v -eq '<ELSE>') {
+                $width += Measure-HudRun $run $runFont
+                if ($v -eq '<ELSE>') {
+                    if ($null -ne $ifStart) { $thenW = $width - $ifStart; $width = $ifStart }
+                } elseif ($v -eq '<IF>') {
+                    if ($null -ne $ifStart -and $null -ne $thenW) { $width = $ifStart + [Math]::Max($thenW, $width - $ifStart) }
+                    $ifStart = $null; $thenW = $null
+                } else {
+                    $ifStart = $width; $thenW = $null
+                }
+                continue
+            }
+            if ($v -match '^<S=(-?\d+)>$') { $scale = [Math]::Abs([int]$Matches[1]) / 100.0; $atLayer = $false; continue }
+            if ($v -eq '<S>') { $scale = $LayerScale; $atLayer = $true; continue }
+            if ($v -match '^<A=(-?\d+)>$') {
+                $width += [Math]::Abs([int]$Matches[1]) * $sym
+                $tall = [Math]::Max($tall, $scale); $inField = $true; continue
+            }
+            if ($v -match '^<G=[^,>]*,(-?\d+),(-?\d+)') {
+                $gw = [double]$Matches[1]; $gh = [double]$Matches[2]
+                if ($gw -lt 0) { $gw = - $gw * $sym }
+                if ($gh -lt 0) { $gh = - $gh * $linePx * $scale }
+                $width += $gw; $graphH = [Math]::Max($graphH, $gh); continue
+            }
+            if ($TagSamples.ContainsKey($v)) { $plain = $TagSamples[$v] }
+            elseif ($v -match '^<TIME') { $plain = '23:59' }
+            else { continue }   # colours, <IF>, <D>, <B>... take no room
+        } elseif ($v.Length -gt 1 -and $v[0] -eq '%') {
+            $plain = Get-MacroSample $v
+            if ($null -eq $plain) { $plain = $v }   # just text with two % signs in it
+        } elseif ($v.Length -eq 2 -and $v[0] -eq '\') {
+            continue   # \r and friends are invisible
+        } else {
+            $plain = $v
+        }
+        $font = Get-TextFont $atLayer $scale
+        if ($font[0] -ne $runFont[0] -or $font[1] -ne $runFont[1]) { $width += Measure-HudRun $run $runFont; $runFont = $font }
+        [void]$run.Append($plain)
+        $tall = [Math]::Max($tall, $scale)
     }
-    $width = 0.0
-    foreach ($k in $colWidths.Keys) { $width += $colWidths[$k] }
-    $width += 1.5 * ($colWidths.Count - 1)   # gap between tab columns
-    return @($width, $totalHeight)
+    $width += Measure-HudRun $run $runFont
+    return @($width, [Math]::Max($linePx * $tall, $graphH))
+}
+
+function Format-Pad([double]$Px, [double]$Scale) {
+    # Invisible padding $Px pixels wide (to a fraction of a pixel) in a layer
+    # of that Size, made of empty fields, which RTSS places exactly: whole
+    # symbols at the layer's size, then symbols at 20% (4.2 px each at the
+    # default font), then one symbol at 20-40% for the rest. (Sizes below
+    # 20% are avoided: RTSS mis-places fields at very small sizes.)
+    if ($Px -lt 0.5) { return '' }
+    $sym = Get-LayerSymPx $Scale
+    $fine = $symPx * 0.2
+    $k = [int][Math]::Floor($Px / $sym)
+    $rest = $Px - $k * $sym
+    $j = [int][Math]::Floor($rest / $fine)
+    $rest -= $j * $fine
+    $t = 0   # size of the last symbol, in %
+    if ($rest -ge 0.1) {
+        if ($j -eq 0 -and $k -gt 0) {
+            $k--; $rest += $sym
+            $j = [int][Math]::Floor($rest / $fine); $rest -= $j * $fine
+        }
+        if ($j -gt 0) { $j--; $rest += $fine; $t = [int][Math]::Round($rest / ($symPx * 0.01)) }
+        elseif ($rest -ge $fine / 2) { $t = 20 }
+    }
+    $out = ''
+    if ($k -gt 0) { $out = "<A=$k>\r <A>" }
+    if ($j -gt 0) { $out += "<S=20><A=$j>\r <A>" }
+    if ($t -gt 0) { $out += "<S=$t><A=1>\r <A>" }
+    if ($j -gt 0 -or $t -gt 0) { $out += '<S>' }
+    return $out
+}
+
+function Add-ConditionalPad([string]$Row, [double]$Scale) {
+    # A badge such as <IF GpuHot> HOT<IF> shows its text only some of the
+    # time. Give it an <ELSE> of invisible padding just as wide, so whatever
+    # follows (the next column, the panel's edge, a right-pinned HUD) stays
+    # where it is when the badge comes and goes. Blocks that already have
+    # an <ELSE> are left alone, and so are blocks inside a fixed-width field
+    # (such as a {TAB} column): the field keeps its width anyway.
+    $out = New-Object System.Text.StringBuilder
+    $last = 0
+    foreach ($m in [regex]::Matches($Row, '<IF (!?[^<> ]+)>((?:(?!<IF[ >]|<ELSE>).)*?)<IF>')) {
+        [void]$out.Append($Row.Substring($last, $m.Index - $last))
+        $before = $Row.Substring(0, $m.Index)
+        $pad = ''
+        if ($before.LastIndexOf('<A=') -le $before.LastIndexOf('<A>')) {
+            $pad = Format-Pad (Measure-HudText $m.Groups[2].Value $Scale)[0] $Scale
+        }
+        if ($pad -eq '') { [void]$out.Append($m.Value) }
+        else { [void]$out.Append('<IF ' + $m.Groups[1].Value + '>' + $m.Groups[2].Value + '<ELSE>' + $pad + '<IF>') }
+        $last = $m.Index + $m.Length
+    }
+    [void]$out.Append($Row.Substring($last))
+    return $out.ToString()
+}
+
+function Format-Columns([string[]]$Rows, [double]$Scale) {
+    # {TAB} splits a row into columns. Every column except a row's last one
+    # is made as wide as the widest cell in that column, so the next column
+    # starts at the same place in every row. (RTSS's own tab stops are fixed,
+    # every ~140 px, so a long label would push its value to the next stop.)
+    # A cell of plain text goes into a fixed-width field, which RTSS lines up
+    # exactly. A cell with live numbers already uses fields, and RTSS cannot
+    # put a field inside a field, so it is padded with empty fields instead
+    # (Format-Pad), sized from the cell's measured width.
+    $cells = New-Object System.Collections.Generic.List[object]
+    $hasTabs = $false
+    foreach ($r in $Rows) {
+        $c = @($r -split '\\t')
+        if ($c.Count -gt 1) { $hasTabs = $true }
+        $cells.Add($c)
+    }
+    if (-not $hasTabs) { return [pscustomobject]@{ Rows = $Rows; Columns = $false } }
+    $sym = Get-LayerSymPx $Scale
+    $colW = @{}
+    foreach ($c in $cells) {
+        for ($j = 0; $j -lt $c.Count - 1; $j++) {
+            $w = (Measure-HudText $c[$j] $Scale)[0]
+            if (-not $colW.ContainsKey($j) -or $colW[$j] -lt $w) { $colW[$j] = $w }
+        }
+    }
+    $colSym = @{}
+    foreach ($j in @($colW.Keys)) { $colSym[$j] = [int][Math]::Ceiling(($colW[$j] + 0.6 * $sym) / $sym) }
+    $out = @()
+    foreach ($c in $cells) {
+        $row = ''
+        for ($j = 0; $j -lt $c.Count; $j++) {
+            if ($j -eq $c.Count - 1) { $row += $c[$j] }
+            elseif ($c[$j] -notmatch '<A=') { $row += "<A=$($colSym[$j])>\r" + $c[$j] + '<A>' }
+            else {
+                # The padding must start at the layer's own size.
+                $sizes = [regex]::Matches($c[$j], '<S(=-?\d+)?>')
+                $reset = ''
+                if ($sizes.Count -gt 0 -and $sizes[$sizes.Count - 1].Value -ne '<S>') { $reset = '<S>' }
+                $row += $c[$j] + $reset + (Format-Pad ($colSym[$j] * $sym - (Measure-HudText $c[$j] $Scale)[0]) $Scale)
+            }
+        }
+        $out += $row
+    }
+    return [pscustomobject]@{ Rows = $out; Columns = $true }
 }
 
 #endregion
 
 #region ---------------------------------------------------------------- 6. Render every style
 
+# How RTSS places a layer (measured on screen): it pins the layer to its
+# anchor, then moves the text by the layer's LEFT and TOP margins. So for a
+# top or left edge the margin is a gap, as expected, but for a right or
+# bottom edge it pushes the text off the screen. The build therefore only
+# uses the left/top margins, and makes the gap at the right edge with
+# invisible padding at the end of each row instead.
 $rendered = [ordered]@{}
 foreach ($id in $styles.Keys) {
     $s = $styles[$id]
+    $scale = $s.Size / 100.0
     $rows = @()
     for ($i = 0; $i -lt $s.Rows.Count; $i++) {
         $rows += Expand-StyleRow -Row ([string]$s.Rows[$i]) -Where "styles\$($s.File) row $($i + 1)"
     }
+    # Columns first: a column cell that holds a HOT badge becomes one
+    # fixed-width field, which is exact. Badges elsewhere then get their
+    # invisible stand-in.
+    $cols = Format-Columns $rows $scale
+    $rows = @(foreach ($r in $cols.Rows) { Add-ConditionalPad $r $scale })
+
+    $sizes = @(foreach ($r in $rows) { , (Measure-HudText $r $scale) })
+    $contentW = ($sizes | ForEach-Object { $_[0] } | Measure-Object -Maximum).Maximum
+    $contentH = ($sizes | ForEach-Object { $_[1] } | Measure-Object -Sum).Sum
+
+    $right  = $s.Anchor -like '*Right'
+    $center = $s.Anchor -in 'TopCenter', 'Center', 'BottomCenter'
+    if (-not $s.Glass) {
+        # RTSS starts every row at the left of the layer. For a style pinned
+        # to the right (or centre) pad the shorter rows so they end (or are
+        # centred) where the longest one does. Not for column styles: that
+        # would undo the columns.
+        if (-not $cols.Columns -and ($right -or $center)) {
+            for ($i = 0; $i -lt $rows.Count; $i++) {
+                $pad = $contentW - $sizes[$i][0]
+                if ($center) { $pad = $pad / 2 }
+                $rows[$i] = (Format-Pad $pad $scale) + $rows[$i]
+            }
+        }
+        if ($right -and $s.Margin -gt 0) {
+            $gap = Format-Pad $s.Margin $scale
+            for ($i = 0; $i -lt $rows.Count; $i++) { $rows[$i] += $gap }
+        }
+        if ($s.Anchor -like 'Bottom*' -and $s.Margin -gt 0) {
+            # The gap at the bottom edge: one more row holding just a space,
+            # in a size whose line is about Margin pixels tall.
+            $k = [int][Math]::Max(5, [Math]::Round(100.0 * $s.Margin / $linePx))
+            $rows += "<S=$k> "
+            $contentH += $linePx * $k / 100.0
+        }
+    }
+
     # Rows are joined with a literal \n; RTSS turns it into a line break.
     $text = $rows -join '\n'
     if ($s.Size -ne 100) {
@@ -541,29 +810,35 @@ foreach ($id in $styles.Keys) {
         throw "styles\$($s.File) is too long for RTSS ($($text.Length) characters after expansion, maximum $MaxText). Remove a few tokens."
     }
 
-    $scale = $s.Size / 100.0
-    $size = Measure-Rows $rows
-    $cellPx = [Math]::Abs($fontHeight) * 0.5         # approximate width of one character cell
-    $linePx = [Math]::Abs($fontHeight)               # approximate line height
+    $r = [ordered]@{ Style = $s; Text = $text; Sticky = $Anchors[$s.Anchor]; ContentW = $contentW; ContentH = $contentH }
     if ($s.Glass) {
-        $inset = 2 * ($s.Margin + $s.Padding)
-        $autoW = [int][Math]::Ceiling($size[0] * $scale + $inset / $cellPx + 1)
-        $autoH = [int][Math]::Ceiling($size[1] * $scale + $inset / $linePx)
+        # The panel's box is measured in whole symbols and lines; the panel
+        # layer's right/bottom margins trim the fill to the exact size.
+        # Text has empty space above capitals and below the baseline built
+        # in, so the top/bottom padding is reduced by that much to look even.
+        $padY = [Math]::Max(0, $s.Padding - [int][Math]::Round(($linePx - $basePx) * $scale))
+        $fillW = $contentW + 2 * $s.Padding
+        $fillH = $contentH + 2 * $padY
+        if ($s.Width -gt 0) { $boxW = $s.Width; $fillW = $boxW * $symPx - 2 * $s.Margin }
+        else { $boxW = [int][Math]::Ceiling(($s.Margin + $fillW) / $symPx) }
+        if ($s.Height -gt 0) { $boxH = $s.Height; $fillH = $boxH * $linePx - 2 * $s.Margin }
+        else { $boxH = [int][Math]::Ceiling(($s.Margin + $fillH) / $linePx) }
+        $r.ExtentX = - $boxW
+        $r.ExtentY = - $boxH
+        $r.PanelMargins = @($s.Margin, $s.Margin,
+            [Math]::Max(0, [int][Math]::Floor($boxW * $symPx - $s.Margin - $fillW)),
+            [Math]::Max(0, [int][Math]::Floor($boxH * $linePx - $s.Margin - $fillH)))
+        $r.TextMargins = @(($s.Margin + $s.Padding), ($s.Margin + $padY), 0, 0)
     } else {
-        # See-through styles: the box is invisible, so be generous.
-        $autoW = [int][Math]::Ceiling($size[0] * $scale + 2 * $s.Margin / $cellPx + 4)
-        $autoH = [int][Math]::Ceiling($size[1] * $scale + 2 * $s.Margin / $linePx + 1)
+        # See-through styles need no box: RTSS sizes the layer to its text.
+        $r.ExtentX = 0
+        $r.ExtentY = 0
+        $ml = 0; $mt = 0
+        if ($s.Anchor -like '*Left') { $ml = $s.Margin }
+        if ($s.Anchor -like 'Top*') { $mt = $s.Margin }
+        $r.TextMargins = @($ml, $mt, 0, 0)
     }
-    $w = $autoW; if ($s.Width -gt 0) { $w = $s.Width }
-    $h = $autoH; if ($s.Height -gt 0) { $h = $s.Height }
-
-    $rendered[$id] = [pscustomobject]@{
-        Style   = $s
-        Text    = $text
-        Sticky  = $Anchors[$s.Anchor]
-        ExtentX = - $w
-        ExtentY = - $h
-    }
+    $rendered[$id] = [pscustomobject]$r
 }
 
 #endregion
@@ -575,7 +850,9 @@ function Get-UsedSources([string[]]$Texts) {
     $all = $Texts -join "`n"
     $used = @()
     foreach ($name in $catalog.Keys) {
-        if ($all.Contains("%$name%") -or $all.Contains("($name,") -or $all -match ('<IF !?' + [regex]::Escape($name) + '>')) {
+        # (Dynamic colours name their sensor as a %macro% too, so they are
+        # covered by the first test.)
+        if ($all.Contains("%$name%") -or $all -match ('<IF !?' + [regex]::Escape($name) + '>')) {
             $used += $catalog[$name]
         }
     }
@@ -585,31 +862,28 @@ function Get-UsedSources([string[]]$Texts) {
 function New-LayerSet([object]$R, [string]$BgText, [string]$FgText) {
     # The layers for one style. Glass styles get two layers: a rounded panel
     # behind and the text in front, both pinned to the same spot.
+    # Margins are (left, top, right, bottom) in pixels, from section 6.
     $s = $R.Style
     $layers = @()
     if ($s.Glass) {
+        # <B=0,0,R10> fills the layer's box, minus its margins, with the
+        # layer's text colour and rounded corners: that is the panel.
+        $m = $R.PanelMargins
         $layers += [ordered]@{
             Name = "$($s.Name) (glass panel)"; Text = $BgText
             PositionSticky = $R.Sticky; ExtentX = $R.ExtentX; ExtentY = $R.ExtentY; ExtentOrigin = 0
             TextColor = $T.Glass
-            MarginLeft = $s.Margin; MarginTop = $s.Margin; MarginRight = $s.Margin; MarginBottom = $s.Margin
+            MarginLeft = $m[0]; MarginTop = $m[1]; MarginRight = $m[2]; MarginBottom = $m[3]
         }
-        $inner = $s.Margin + $s.Padding
-        $layers += [ordered]@{
-            Name = $s.Name; Text = $FgText
-            PositionSticky = $R.Sticky; ExtentX = $R.ExtentX; ExtentY = $R.ExtentY; ExtentOrigin = 0
-            Size = $s.Size
-            MarginLeft = $inner; MarginTop = $inner; MarginRight = $inner; MarginBottom = $inner
-        }
-    } else {
-        # ExtentOrigin aligns the text inside its box: same number as the
-        # anchor, so a top-right HUD is right-aligned, a centred one centred.
-        $layers += [ordered]@{
-            Name = $s.Name; Text = $FgText
-            PositionSticky = $R.Sticky; ExtentX = $R.ExtentX; ExtentY = $R.ExtentY; ExtentOrigin = $R.Sticky
-            Size = $s.Size
-            MarginLeft = $s.Margin; MarginTop = $s.Margin; MarginRight = $s.Margin; MarginBottom = $s.Margin
-        }
+    }
+    # See-through styles have no box (ExtentX/Y = 0): RTSS sizes the layer to
+    # its text and pins that to the anchor.
+    $m = $R.TextMargins
+    $layers += [ordered]@{
+        Name = $s.Name; Text = $FgText
+        PositionSticky = $R.Sticky; ExtentX = $R.ExtentX; ExtentY = $R.ExtentY; ExtentOrigin = 0
+        Size = $s.Size
+        MarginLeft = $m[0]; MarginTop = $m[1]; MarginRight = $m[2]; MarginBottom = $m[3]
     }
     return , $layers
 }

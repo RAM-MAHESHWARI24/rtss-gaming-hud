@@ -20,10 +20,12 @@
 
     # The graph's height scale follows TargetFps in the config: a flat line
     # near the bottom is smooth, tall spikes are stutters.
-    # {FT_GRAPH:24} = graph 24 characters wide. Change the number to resize.
+    # {FT_GRAPH:24} = graph 24 symbols wide (a symbol is about 2/3 of the
+    # font height). Change the number to resize; the panel follows.
+    # {TAB} lines the frametime up with the 0.1% low below it.
     Rows = @(
-        '{FPS_BIG}    {FT}'
-        '{LOW1}    {LOW01}'
+        '{FPS_BIG}{TAB}{FT}'
+        '{LOW1}{TAB}{LOW01}'
         '{FT_GRAPH:24}'
     )
 }

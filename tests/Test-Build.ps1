@@ -83,7 +83,8 @@ function Read-Ovl([string]$Path) {
 }
 
 # Macros RTSS fills in by itself; everything else in %...% must be a source.
-$builtinMacros = '^(GPU\d+|CPU|CPUShort)$'
+# (The first GPU is %GPU%; there is no %GPU1%.)
+$builtinMacros = '^(GPU([2-9])?(Full)?|VRAM[2-9]?|Driver[2-9]?|CPU|CPUFull|CPUShort|RAM|Time12|Time24|Date)$'
 
 try {
     # =====================================================================
@@ -180,9 +181,27 @@ try {
         foreach ($m in [regex]::Matches($all, '<IF !?([^>]+)>')) {
             Assert ($sourceNames -contains $m.Groups[1].Value) "$name : <IF $($m.Groups[1].Value)> is a declared source"
         }
+        # Dynamic colours: RTSS itself only understands a number or one of its
+        # counters inside (...), so a sensor must be given as its %macro%.
         foreach ($m in [regex]::Matches($all, '\(([^,()]+),\d+\)>')) {
             $src = $m.Groups[1].Value
-            Assert (($sourceNames -contains $src) -or $src -eq 'Framerate') "$name : dynamic colour source '$src' is declared"
+            $ok = ($src -in 'FR', 'FT', 'FRMIN', 'FRAVG', 'FRMAX', 'FR10L', 'FR01L') -or
+                  ($src -match '^%(.+)%$' -and $sourceNames -contains $Matches[1])
+            Assert $ok "$name : dynamic colour value '$src' is an RTSS counter or a declared %sensor%"
+        }
+        # Fields: every <A=n> is closed by <A> before the next one opens
+        # (RTSS cannot nest them), and no RTSS tab stops are left.
+        foreach ($t in $texts) {
+            $open = $false; $nested = $false
+            foreach ($m in [regex]::Matches($t, '<A=-?\d+>|<A>')) {
+                if ($m.Value -eq '<A>') { $open = $false } else { if ($open) { $nested = $true }; $open = $true }
+            }
+            Assert (-not $nested -and -not $open) "$name : alignment fields are closed and not nested"
+            Assert (-not $t.Contains('\t')) "$name : no RTSS tab stops"
+            # RTSS mis-places everything after a field drawn below 20% size
+            # (seen on screen at 5%), so the build never goes that small.
+            $tiny = @([regex]::Matches($t, '<S=-?(\d+)>') | Where-Object { [int]$_.Groups[1].Value -lt 20 })
+            Assert ($tiny.Count -eq 0) "$name : no text sizes below 20%"
         }
         Assert (-not ($all -match 'System\.Object|\{[A-Z_/]+(:[^}]*)?\}')) "$name : no unexpanded tokens or PowerShell leftovers"
         foreach ($m in [regex]::Matches($all, '<C=([^>]*)>')) {

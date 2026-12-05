@@ -49,11 +49,11 @@ Open a file in `styles\`, for example `styles\04-corner-card.psd1`:
     Anchor     = 'TopLeft'   # TopLeft, TopCenter, TopRight, MiddleLeft, Center,
                              # MiddleRight, BottomLeft, BottomCenter, BottomRight
     Size       = 85          # text size in % of the font size from the config
-    Background = 'Glass'     # 'Glass' = rounded translucent panel, 'None' = see-through
-    Margin     = 12          # gap between the screen edge and the panel, in pixels
+    Background = 'Glass'     # 'Glass' = rounded translucent panel (TopLeft only), 'None' = see-through
+    Margin     = 12          # gap between the screen edge and the HUD, in pixels
     Padding    = 12          # gap between the panel edge and the text, in pixels
-    Width      = 0           # 0 = automatic; otherwise the box width in characters
-    Height     = 0           # 0 = automatic; otherwise the box height in lines
+    Width      = 0           # glass panel width in symbols; 0 = fit the text
+    Height     = 0           # glass panel height in lines; 0 = fit the text
 
     Rows = @(
         '{L:FPS}{TAB}{FPS_BIG}'
@@ -74,7 +74,13 @@ Each string in `Rows` is one line on screen. Delete a row to hide it, reorder ro
 | A wider frametime graph | `{FT_GRAPH:32}` |
 | The time of day | `{TIME}` |
 
-If the automatic box size cuts text off or leaves too much space (it's an estimate based on character counts), set `Width` and/or `Height` by hand.
+### How the build sizes and places a style
+
+The build measures every row with the real font (through Windows GDI, the way RTSS draws it), using typical values for the live numbers. From that it works out the column widths for `{TAB}`, the size of each glass panel, and the gaps at the screen edges. You normally never set a size by hand.
+
+- **Margin** is the gap to the screen edges the style is pinned to. RTSS itself can only keep a gap at the left and top edges, so for right and bottom anchors the build adds invisible padding to the text instead. That is also why `Glass` panels need `Anchor = 'TopLeft'`.
+- **Width / Height** force a glass panel's size, in *symbols* (RTSS's unit of width, about 2/3 of the font height) and lines. Leave them at `0` unless you want several styles to share one panel size.
+- **Live numbers** sit in fixed-width fields, so a value going from `99` to `100` never pushes the rest of the row along.
 
 ## Make your own style
 
@@ -119,18 +125,19 @@ Rows can contain raw RTSS hypertext alongside tokens. These are the tags the sui
 | Tag | Meaning |
 | :--- | :--- |
 | `<C=RRGGBB>` / `<C=AARRGGBB>` ... `<C>` | Text colour, then back to the default |
-| `<C=c1,,max1,c2,min2,max2,c3,min3,(Source,0)>` | Colour picked by a sensor value: `c1` below `max1`, `c2` between `min2` and `max2`, and so on. An empty min or max means "open ended". The last number is a flag: `0` switches between colours, `1` blends them |
+| `<C=c1,,max1,c2,min2,max2,c3,min3,(value,0)>` | Colour picked by a live value: `c1` below `max1`, `c2` between `min2` and `max2`, and so on. An empty min or max means "open ended". `value` is an RTSS counter (`FR`, `FT`, `FRAVG`, `FR10L`...) or a sensor written as a macro, e.g. `(%GPU1 temperature%,0)`. The last number is a flag: `0` switches between colours, `1` blends them |
 | `<S=70>` / `<S=-70>` ... `<S>` | Text size in %. Negative sizes are subscript-style and sit on the line's baseline, which suits units |
 | `<D>` ... `<D>` | Makes the current colour and size the defaults inside the block, so `<C>` and `<S>` return to them. The build adds this for styles whose `Size` isn't 100 |
 | `<FR>`, `<FT>` | Framerate, frametime |
 | `<FR10L>`, `<FR01L>`, `<FRAVG>`, `<FRMIN>`, `<FRMAX>` | 1% low, 0.1% low, average, minimum, maximum FPS |
 | `<API>`, `<RES>`, `<TIME=%H:%M>` | Graphics API, resolution, clock |
-| `%GPU1%`, `%CPU%`, `%CPUShort%` | Hardware names, filled in by RTSS |
+| `%GPU%`, `%CPUShort%`, `%CPU%`, `%VRAM%`, `%RAM%`, `%Driver%` | Hardware names and sizes, filled in by RTSS (first GPU; `%GPU2%`, `%VRAM2%`... for the others; there is no `%GPU1%`) |
 | `%Sensor name%` | A sensor's current value, e.g. `%GPU1 temperature%` |
-| `<IF Source>` ... `<IF>` | Show the text only while the source is non-zero (used for the `HOT` badges) |
-| `<G=Frametime,-W,-H,margin,min,max,flags>` | Graph. Negative width/height are in characters/lines. `flags` `0` = thin line |
+| `<IF Source>` ... `<ELSE>` ... `<IF>` | Show the first part while the source is non-zero, otherwise the part after `<ELSE>` (optional). The `HOT` badges use it; the build gives each badge an `<ELSE>` of invisible padding so the layout doesn't shift |
+| `<A=-3>\r` ... `<A>` | A field 3 symbols wide. Negative = right-aligned, positive = left-aligned. `\r` makes it use the current text size. Fields can't be nested |
+| `<G=Frametime,-W,-H,margin,min,max,flags>` | Graph. Negative width/height are in symbols/lines, min/max in ms. `flags` `1` = filled, `0` = thin line |
 | `<B=0,0,R10>` | Filled box covering the layer, with corners rounded by 10 pixels (the glass panels) |
-| `\n`, `\t` | New line, next column (tab) |
+| `\n` | New line. (RTSS's own `\t` jumps to fixed tab stops about 140 px apart; the `{TAB}` token lines columns up properly instead) |
 
 Sensors come from RTSS's built-in hardware monitor (the HAL provider), so no other software is needed. The build adds only the sensors a style uses to each overlay. To use a sensor no token covers, write it as `%Name%` with a name from `Get-SourceCatalog` in `build.ps1`, or add it there. The build warns if a row uses a sensor it doesn't know.
 
@@ -150,7 +157,7 @@ The `.ovl`, `.cfg` and page files are Windows-1252 text. The build stops with a 
 
 **Some values are blank.** The sensor isn't available on your hardware. GPU fan speed on laptops and CPU power on some Intel systems are common examples. Remove those tokens from the style. The 1% and 0.1% lows, average, minimum and maximum need a few seconds of gameplay before they appear.
 
-**Text is cut off or overlaps another style.** Set `Width` (in characters) and/or `Height` (in lines) in the style file.
+**Text sticks out of a glass panel.** A value is longer than the build's typical sample (for example a very long GPU name you typed yourself). Shorten `GpuName` / `CpuName` in the config, or set `Width` (in symbols) in the style file.
 
 **The text is too big or small.** Change `FontSize` in the config (e.g. `-26`), or `Size` in a single style.
 
@@ -171,3 +178,4 @@ The `.ovl`, `.cfg` and page files are Windows-1252 text. The build stops with a 
 - Keep every `.ps1`, `.psm1`, `.psd1` and `.bat` file plain ASCII. Windows PowerShell 5.1 reads files without a byte-order mark as ANSI, so other characters get garbled. Build the degree sign with `[char]0xB0`.
 - Shared helpers (finding RTSS, INI editing, hotkey parsing) live in `lib\ModernHud.psm1`. Each function has comment-based help: `Get-Help Set-IniValues -Full` after `Import-Module .\lib\ModernHud.psm1`.
 - Every script has help too: `Get-Help .\install.ps1 -Full`.
+- `tools\Capture-Screenshots.ps1` is the end-to-end test. It starts RTSS's Desktop Overlay Host full screen, presses every hotkey, checks that each style appears in the right place, hides and shows, and saves a cropped screenshot of each style to `docs\screenshots`. Add `-Install` to install the current build first. It needs admin rights once (the overlay host runs elevated) and takes about a minute, during which you shouldn't touch the mouse or keyboard.

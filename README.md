@@ -53,6 +53,30 @@ Every key can be changed in `config\hud.config.psd1`. The installer warns you if
 
 Themes: **Arctic** (ice blue, the default), **Neon** (acid green and magenta), **Amber** (cockpit amber), **Violet** (violet and aqua) and **Mono** (white; colour only for warnings).
 
+### Screenshots
+
+All nine styles in the Arctic theme, captured by [`tools/Capture-Screenshots.ps1`](tools/Capture-Screenshots.ps1) while it pressed every hotkey (RTX 3070 laptop, 2560x1600). Shown over a plain background so the text is easy to see; in a game the see-through styles float over the picture.
+
+**Panorama**
+
+![Panorama](docs/screenshots/01-panorama.png)
+
+**Panorama XL**
+
+![Panorama XL](docs/screenshots/02-panorama-xl.png)
+
+**Slim Bar**
+
+![Slim Bar](docs/screenshots/03-slim-bar.png)
+
+| Corner Card | Frametime Graph | Benchmark |
+| :---: | :---: | :---: |
+| ![Corner Card](docs/screenshots/04-corner-card.png) | ![Frametime Graph](docs/screenshots/05-graph.png) | ![Benchmark](docs/screenshots/07-benchmark.png) |
+
+| Thermal Watch | FPS Only | Stealth |
+| :---: | :---: | :---: |
+| ![Thermal Watch](docs/screenshots/06-thermal.png) | ![FPS Only](docs/screenshots/08-fps-only.png) | ![Stealth](docs/screenshots/09-stealth.png) |
+
 ## Personalise
 
 Open **`config\hud.config.psd1`** in Notepad. Every setting has a comment explaining it. You can change:
