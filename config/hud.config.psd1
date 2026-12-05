@@ -110,6 +110,7 @@
     #    slim-bar      one-row bar, top centre
     #    corner-card   glass card, top left, one stat per row
     #    graph         FPS plus a live frametime graph, top left
+    #    graph-plus    every stat plus the frametime graph, top left
     #    thermal       temperatures, power and clocks, top right
     #    benchmark     average, minimum, maximum and lows, top left
     #    fps-only      just the framerate, top right

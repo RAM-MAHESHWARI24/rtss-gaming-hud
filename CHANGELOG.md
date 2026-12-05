@@ -5,7 +5,7 @@
 A rewrite. The HUD is now built on your own PC from a settings file, so it shows your hardware and can be personalised without editing RTSS files.
 
 ### Added
-- Nine styles: Panorama, Panorama XL, Slim Bar, Corner Card, Frametime Graph, Thermal Watch, Benchmark, FPS Only, Stealth.
+- Ten styles: Panorama, Panorama XL, Slim Bar, Corner Card, Frametime Graph, Graph Dashboard, Thermal Watch, Benchmark, FPS Only, Stealth.
 - Five colour themes: Arctic, Neon, Amber, Violet, Mono. Add your own in `themes\themes.psd1`.
 - Hotkeys: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> jump to three favourite styles, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>4</kbd> steps through all styles, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>5</kbd> hides/shows the HUD. All keys are configurable.
 - `config\hud.config.psd1`: one commented file for theme, font, warning temperatures, target FPS, favourites, cycle order, hotkeys, GPU selection.
@@ -18,6 +18,8 @@ A rewrite. The HUD is now built on your own PC from a settings file, so it shows
 - `tools\Capture-Screenshots.ps1`: end-to-end test on the real RTSS. It presses every hotkey on the Desktop Overlay Host, checks where each style appears, and saves the screenshots in `docs\screenshots`.
 - Columns line up exactly: the build measures every row with the real font and sizes `{TAB}` columns and glass panels to fit. Live numbers sit in fixed-width fields, so nothing shifts when a value gains a digit.
 - Filled frametime graph, scaled to your target FPS.
+- Graph Dashboard style: all the Corner Card stats plus the frametime graph.
+- `°C`, `%` and the `/` in VRAM and RAM are full size, so they line up with their numbers instead of dropping below them.
 - MIT `LICENSE` file.
 
 ### Changed

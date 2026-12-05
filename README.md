@@ -46,6 +46,7 @@ Every key can be changed in `config\hud.config.psd1`. The installer warns you if
 | **Slim Bar** | top centre | One line: FPS, 1% low, GPU, CPU, memory |
 | **Corner Card** | top left | Glass card, one stat per row with aligned values |
 | **Frametime Graph** | top left | Glass panel with FPS, frametime, lows and a live frametime graph |
+| **Graph Dashboard** | top left | Glass panel with every Corner Card stat plus a live frametime graph |
 | **Thermal Watch** | top right | GPU and CPU temperature, load, power, clocks and memory, for spotting throttling |
 | **Benchmark** | top left | Glass card with live, average, minimum and maximum FPS, lows, frametime, API and resolution |
 | **FPS Only** | top right | Large FPS with its 1% low underneath |
@@ -116,6 +117,8 @@ Double-click **`uninstall.bat`**. It removes the HUD files and puts back every R
 **GPU shows 0% or the wrong name.** On laptops with two GPUs, set `GpuIndex = 2` in `config\hud.config.psd1` and run `install.bat` again.
 
 **A value is blank.** Not every PC reports every sensor; laptops often have no GPU fan speed, for example. The 1% and 0.1% lows stay blank for the first few seconds of a game.
+
+**Why only the top-left styles have a glass background.** RTSS can keep a gap only from the left and top screen edges. Styles pinned to the centre, right or bottom get their gap from invisible padding in the text, and a background would cover that padding too, so the box would sit off-centre or touch the screen edge. Glass therefore needs `Anchor = 'TopLeft'`; the see-through styles have none.
 
 **A hotkey does nothing.** Another program may be using the same keys. Pick different ones in `config\hud.config.psd1`.
 

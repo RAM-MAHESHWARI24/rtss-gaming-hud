@@ -104,7 +104,7 @@ ColorOverrides = @{ Fps = 'FFFFFF'; Glass = 'C0000000' }
 
 ## How the hotkeys switch styles
 
-RTSS's Hotkey Handler plugin has exactly **four** programmable overlay hotkeys, plus separate keys for hide/show and the framerate limiter. Nine styles don't fit into four keys, so the suite uses a trick:
+RTSS's Hotkey Handler plugin has exactly **four** programmable overlay hotkeys, plus separate keys for hide/show and the framerate limiter. Ten styles don't fit into four keys, so the suite uses a trick:
 
 - Each **favourite overlay** (`ModernHUD-Fav1.ovl` ... `Fav3.ovl`) contains every style in your `Cycle`, each as its own layer at its own screen position.
 - A layer doesn't hold its text directly. It shows the **current line** of a page file (`<F=ModernHUD\fav1-04-text.txt>`).
@@ -126,7 +126,7 @@ Rows can contain raw RTSS hypertext alongside tokens. These are the tags the sui
 | :--- | :--- |
 | `<C=RRGGBB>` / `<C=AARRGGBB>` ... `<C>` | Text colour, then back to the default |
 | `<C=c1,,max1,c2,min2,max2,c3,min3,(value,0)>` | Colour picked by a live value: `c1` below `max1`, `c2` between `min2` and `max2`, and so on. An empty min or max means "open ended". `value` is an RTSS counter (`FR`, `FT`, `FRAVG`, `FR10L`...) or a sensor written as a macro, e.g. `(%GPU1 temperature%,0)`. The last number is a flag: `0` switches between colours, `1` blends them |
-| `<S=70>` / `<S=-70>` ... `<S>` | Text size in %. Negative sizes are subscript-style and sit on the line's baseline, which suits units |
+| `<S=70>` / `<S=-70>` ... `<S>` | Text size in %. Positive sizes are drawn as superscript and negative ones as subscript, so small text sits above or below the big numbers, not on their baseline. Fine for short labels like `GB` or `MHz`; keep symbols that must line up with a number (`°C`, `%`, `/`) at full size |
 | `<D>` ... `<D>` | Makes the current colour and size the defaults inside the block, so `<C>` and `<S>` return to them. The build adds this for styles whose `Size` isn't 100 |
 | `<FR>`, `<FT>` | Framerate, frametime |
 | `<FR10L>`, `<FR01L>`, `<FRAVG>`, `<FRMIN>`, `<FRMAX>` | 1% low, 0.1% low, average, minimum, maximum FPS |
@@ -160,6 +160,10 @@ The `.ovl`, `.cfg` and page files are Windows-1252 text. The build stops with a 
 **Text sticks out of a glass panel.** A value is longer than the build's typical sample (for example a very long GPU name you typed yourself). Shorten `GpuName` / `CpuName` in the config, or set `Width` (in symbols) in the style file.
 
 **The text is too big or small.** Change `FontSize` in the config (e.g. `-26`), or `Size` in a single style.
+
+**Why only the top-left styles have a glass background.** RTSS can keep a gap only from the left and top screen edges. Styles pinned to the centre, right or bottom get their gap from invisible padding in the text, and a background would cover that padding too, so the box would sit off-centre or touch the screen edge. Glass therefore needs `Anchor = 'TopLeft'`; the see-through styles have none.
+
+**A unit like `°C` or `/` sits lower than its number.** It is in small text (`<S=-70>`), which RTSS draws as subscript. Put it at full size, as the built-in tokens do.
 
 **A hotkey does nothing.** Another program (or another RTSS hotkey; the installer warns about those) may use the same keys. Pick different keys in the config and re-run `install.bat`. Hotkeys only work while RTSS is running.
 
