@@ -1,6 +1,6 @@
 # RTSS Modern HUD Suite
 
-Clean, modern in-game HUDs for **RivaTuner Statistics Server (RTSS)**: ten styles, five colour themes, and keyboard shortcuts to switch between them while you play.
+Clean, modern in-game HUDs for **RivaTuner Statistics Server (RTSS)**: ten styles, five colour themes, and keyboard shortcuts to switch between them while you play. Streaming? An optional [OBS scene](#optional-obs-scene-for-streaming) adds a round webcam and a guest camera around your game.
 
 - **Works on any PC.** Your GPU name, CPU name, VRAM and RAM sizes are read live by RTSS. Nothing is hard-coded to one laptop.
 - **Switch in-game.** Jump to three favourite styles or step through all ten, without leaving the game.
@@ -15,7 +15,7 @@ You need Windows 10 or 11 and [RivaTuner Statistics Server](https://www.guru3d.c
 **Option A: one line.** Open PowerShell and paste:
 
 ```powershell
-irm https://raw.githubusercontent.com/RAM-MAHESHWARI24/rtss-custom-overlays/main/get.ps1 | iex
+irm https://raw.githubusercontent.com/RAM-MAHESHWARI24/rtss-gaming-hud/main/get.ps1 | iex
 ```
 
 This downloads the suite to `Documents\RTSS-Modern-HUD` and runs the installer. Run the same line again later to update; your settings are kept.
@@ -111,8 +111,8 @@ To change what a style shows, or to make your own, see **[docs/CUSTOMIZING.md](d
 If you stream or record with OBS Studio, `obs\add-obs-scene.bat` adds a ready-made scene to your existing OBS setup:
 
 - **Game Capture** of any full-screen game. The HUD is drawn inside the game, so it shows on stream too.
-- **A round webcam, bottom left**, out of the way of the HUD styles at the top and right. It is cut round with `obs\CircularMask.png`, redrawn to fit your OBS canvas.
-- **A guest camera next to it, hidden.** Click its eye in OBS when you have a guest and pick their camera.
+- **A round webcam in the bottom-left corner**, out of the way of the HUD styles at the top and right. It is cut round with `obs\CircularMask.png`, redrawn to fit your OBS canvas.
+- **A guest camera in the bottom-right corner, hidden.** Click its eye in OBS when you have a guest and pick their camera.
 - **Display Capture underneath**, so you see the desktop until a game starts and Game Capture covers it.
 - If the [Face Tracker](https://obsproject.com/forum/resources/face-tracker.1294/) plugin is installed, the webcam follows your face.
 

@@ -5,7 +5,7 @@
 .DESCRIPTION
     Paste this into PowerShell:
 
-        irm https://raw.githubusercontent.com/RAM-MAHESHWARI24/rtss-custom-overlays/main/get.ps1 | iex
+        irm https://raw.githubusercontent.com/RAM-MAHESHWARI24/rtss-gaming-hud/main/get.ps1 | iex
 
     It downloads the latest version from GitHub into
     Documents\RTSS-Modern-HUD and runs install.ps1 from there. Keep that
@@ -39,7 +39,7 @@ param(
 # reason everything runs inside & { } so no settings leak into that window.
 & {
     $ErrorActionPreference = 'Stop'
-    $repo = 'RAM-MAHESHWARI24/rtss-custom-overlays'
+    $repo = 'RAM-MAHESHWARI24/rtss-gaming-hud'
 
     # Windows PowerShell 5.1 may default to old TLS versions GitHub refuses.
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12

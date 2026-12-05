@@ -23,7 +23,7 @@
                                  a game covers it once Game Capture hooks it
            Camera                round webcam, bottom left (the HUD styles
                                  sit at the top and the right)
-           Guest Camera          hidden; show it when you have a guest and
+           Guest Camera          bottom right, hidden; show it when you have a guest and
                                  pick their camera in its source
          ModernHUD Camera / ModernHUD Guest Camera
                                  helper scenes that cut the webcams round
@@ -312,8 +312,9 @@ $camScene = New-ObsScene "${Prefix}Camera" @((New-ObsItem $webcam 1 ($W / 2) ($H
 $guestScene = New-ObsScene "${Prefix}Guest Camera" @((New-ObsItem $guestcam 1 ($W / 2) ($H / 2) $true $fill)) @(& $maskFilter)
 
 # Main scene: crop the helper scenes to their circle and shrink them to the
-# chosen size, bottom left, guest to the right of the host.
-$D = [Math]::Round($H * $Size / 100.0); $m = [Math]::Round($H * 0.025)
+# chosen size, host in the bottom-left corner, guest in the bottom-right corner, flush
+# to the edges.
+$D = [Math]::Round($H * $Size / 100.0); $m = 0
 $k = $D / $S
 $crop = @{ crop_left = [int](($W - $S) / 2); crop_right = [int]($W - $S - [int](($W - $S) / 2)); crop_top = [int](($H - $S) / 2); crop_bottom = [int]($H - $S - [int](($H - $S) / 2)); scale = @{ x = $k; y = $k } }
 $main = New-ObsScene $SceneName @(
@@ -322,7 +323,7 @@ $main = New-ObsScene $SceneName @(
     (New-ObsItem $display 1 0 0 $true),
     (New-ObsItem $game 2 0 0 $true),
     (New-ObsItem $camScene 3 $m ($H - $m - $D) $true $crop),
-    (New-ObsItem $guestScene 4 ($m + $D + $m) ($H - $m - $D) $false $crop)
+    (New-ObsItem $guestScene 4 ($W - $m - $D) ($H - $m - $D) $false $crop)
 )
 
 $json.sources = @($json.sources) + $newSources + @($guestcam, $game, $display, $camScene, $guestScene, $main)
