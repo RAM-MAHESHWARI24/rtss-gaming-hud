@@ -1,0 +1,33 @@
+# Changelog
+
+## 2.0.0 (2026-12)
+
+A rewrite. The HUD is now built on your own PC from a settings file, so it shows your hardware and can be personalised without editing RTSS files.
+
+### Added
+- Nine styles: Panorama, Panorama XL, Slim Bar, Corner Card, Frametime Graph, Thermal Watch, Benchmark, FPS Only, Stealth.
+- Five colour themes: Arctic, Neon, Amber, Violet, Mono. Add your own in `themes\themes.psd1`.
+- Hotkeys: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> jump to three favourite styles, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>4</kbd> steps through all styles, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>5</kbd> hides/shows the HUD. All keys are configurable.
+- `config\hud.config.psd1`: one commented file for theme, font, warning temperatures, target FPS, favourites, cycle order, hotkeys, GPU selection.
+- Style files with readable tokens (`{FPS}`, `{GPU_TEMP}`, `{VRAM}`...) instead of raw RTSS hypertext. Token reference in `styles\TOKENS.md`.
+- `HOT` badges next to an overheating GPU or CPU.
+- `uninstall.bat`: removes the HUD and puts back every RTSS setting the installer changed.
+- `switch-hud.bat`: menu and command-line options for theme, start style, favourites and FPS limit.
+- One-line web install (`get.ps1`).
+- `tests\Test-Build.ps1`: offline checks of the generated files.
+- MIT `LICENSE` file.
+
+### Changed
+- GPU/CPU names and VRAM/RAM totals are read live by RTSS instead of being hard-coded for one laptop.
+- The installer finds RTSS through its registry entry, asks for Administrator rights when needed, and enables the Overlay Editor and Hotkey Handler plugins.
+- Hotkeys are merged into `HotkeyHandler.cfg` instead of overwriting it, so screenshot and other settings are kept. Clashes with other RTSS hotkeys are reported.
+- Font size follows your screen resolution unless you set it.
+- Customisation guide rewritten as `docs\CUSTOMIZING.md`.
+
+### Removed
+- The nine fixed v1 layouts. The installer moves the old files into its backup folder; `uninstall.bat` brings them back.
+- `.ovx` files (not needed) and `push-to-github.bat`.
+
+## 1.0.0
+
+First release: nine hand-written layouts for a Ryzen 7 6800H / RTX 3070 laptop, installer and switcher scripts.

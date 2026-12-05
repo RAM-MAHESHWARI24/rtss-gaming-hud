@@ -1,131 +1,100 @@
-# 🎮 RivaTuner Statistics Server (RTSS) Modern HUD Suite
+# RTSS Modern HUD Suite
 
-A curated suite of modern, high-framerate, see-through HUD overlays for **RivaTuner Statistics Server (RTSS)**. Engineered for high-resolution displays (1440p / 1600p / 4K) with real-time dynamic thermal throttling alerts, accurate dual-channel RAM calculation, zero clutter, and instantaneous in-game hotkey switching.
+Clean, modern in-game HUDs for **RivaTuner Statistics Server (RTSS)**: nine styles, five colour themes, and keyboard shortcuts to switch between them while you play.
 
----
+- **Works on any PC.** Your GPU name, CPU name, VRAM and RAM sizes are read live by RTSS. Nothing is hard-coded to one laptop.
+- **Switch in-game.** Jump to three favourite styles or step through all nine, without leaving the game.
+- **Warning colours.** Temperatures turn amber, then red with a `HOT` badge, at thresholds you choose. FPS changes colour when it drops below your target.
+- **Personalise without touching RTSS.** One commented settings file controls the theme, font, thresholds, favourites and hotkeys.
+- **Safe to try.** The installer saves your RTSS settings first and changes only what it needs. `uninstall.bat` puts everything back.
 
-## ⚡ Quick Start: 1-Click Installation
+## Install
 
-1. **Download or Clone this Repository**:
-   ```powershell
-   git clone https://github.com/RAM-MAHESHWARI24/rtss-custom-overlays.git
-   cd rtss-custom-overlays
-   ```
-2. **Run the Installer**:
-   - Double-click **`install.bat`**, or run in PowerShell:
-     ```powershell
-     .\install.ps1
-     ```
-3. The script will:
-   - **Auto-detect** your RTSS installation (or prompt you if installed in a custom location).
-   - Create a **timestamped backup** of your existing configuration.
-   - Deploy all `.ovl` and `.ovx` layouts to `RTSS\Plugins\Client\Overlays\`.
-   - Configure **in-game hotkeys** in `HotkeyHandler.cfg`.
-   - Set the default active overlay to the **Panoramic Transparent Top Bar**.
-   - Optimize `Profiles\Global` so overlays render with 100% see-through floating transparency (no legacy brown box).
+You need Windows 10 or 11 and [RivaTuner Statistics Server](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/) 7.3 or newer (tested with 7.3.7). It ships with MSI Afterburner, or can be installed on its own.
 
----
-
-## ⌨️ In-Game Keyboard Shortcuts
-
-Switch layouts seamlessly inside any DirectX 11, DirectX 12, Vulkan, or OpenGL game without opening RTSS:
-
-| Hotkey | Layout / Action | Description |
-| :--- | :--- | :--- |
-| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>8</kbd> | **Panoramic Transparent Top Bar** | **[Flagship]** Wide 4-zone floating top bar, dynamic thermal alerts, clean telemetry. |
-| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>7</kbd> | **Panoramic Jumbo Top Bar** | Extra-large -38pt variant for high-DPI displays or couch gaming. |
-| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>1</kbd> | **Hardware Dual-Tone Card** | High-density top-left card with GPU/CPU split cards. |
-| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>2</kbd> | **Legion Cyber Neon Card** | Top-left cyber-neon card with emerald & cyan accents. |
-| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>9</kbd> | **Toggle HUD On / Off** | Instant hide/show HUD toggle. |
-| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>L</kbd> | **Toggle Framerate Limiter** | Enable/disable the 130 FPS (or custom) cap on the fly. |
-
----
-
-## 🖥️ Layout Showcase
-
-### 1. 🌟 Panoramic Transparent Top Bar (`Arctic-Edge-TopCenter.ovl`)
-*Default active layout. Mapped to <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>8</kbd>.*
-
-```text
- 128 FPS  1%L 94 FPS |  RTX 3070  64°C  52%  |  6800H  76°C  31%  |  VRAM 3.8 / 8.0 GB (47%)
- AVG 127  0.1%L 81   |  POWER     128W       |  POWER  38W        |  RAM  11.2 / 32.0 GB (35%)
-```
-- **100% See-Through**: Floating DirectX-rasterized text with 3D drop-shadow / outline compensation.
-- **Symmetrical 4-Zone Matrix**:
-  - **Zone 1 (FPS)**: Real-time framerate, 1% Low, Average FPS, and 0.1% Low.
-  - **Zone 2 (GPU)**: Model name, temperature with color warning, usage %, and power draw in Watts.
-  - **Zone 3 (CPU)**: Processor model, temperature with color warning, usage %, and power draw in Watts.
-  - **Zone 4 (Memory)**: Physical VRAM usage + capacity, System RAM usage + capacity with exact % used.
-- **Dynamic Thermal Throttling Color Alerts**:
-  - **GPU**: 🟢 `<75°C` (Cool) &nbsp;|&nbsp; 🟡 `75–84°C` (Warm) &nbsp;|&nbsp; 🔴 `≥85°C` (Thermal Throttle Warning)
-  - **CPU**: 🔵 `<80°C` (Cool) &nbsp;|&nbsp; 🟡 `80–89°C` (Warm) &nbsp;|&nbsp; 🔴 `≥90°C` (Thermal Throttle Warning)
-- **Zero Clutter**: Redundant latency (ms) and core/memory MHz clocks removed.
-
----
-
-### 2. 🔠 Panoramic Jumbo Top Bar (`Legion-TopCenter-XL.ovl`)
-*Mapped to <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>7</kbd>.*
-- Same streamlined 4-zone layout, rendered in jumbo **-38pt bold** for maximum legibility on 2560×1440, 2560×1600, or 4K displays.
-
----
-
-### 3. 🛡️ Hardware Dual-Tone Compact Card (`Legion-RTX3070-130FPS.ovl`)
-*Mapped to <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>1</kbd>.*
-- High-density cyber glass card anchored to the top-left screen corner.
-- Full breakdown including framerate pacing, GPU stats, CPU package power, and memory footprints.
-
----
-
-### 4. ⚡ Legion Cyber Neon Card (`Neon-Circuit-Compact.ovl`)
-*Mapped to <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>2</kbd>.*
-- High-contrast electric emerald and cyber cyan palette.
-
----
-
-## 🛠️ CLI Preset Switcher (`switch-hud.bat`)
-
-If you prefer switching layouts via script, desktop shortcut, or terminal:
+**Option A: one line.** Open PowerShell and paste:
 
 ```powershell
-# Interactive menu:
-.\switch-hud.ps1
-
-# Switch to Panoramic Top Bar:
-.\switch-hud.ps1 1
-
-# Switch to Jumbo Top Bar and set global FPS limit to 144:
-.\switch-hud.ps1 2 144
+irm https://raw.githubusercontent.com/RAM-MAHESHWARI24/rtss-custom-overlays/main/get.ps1 | iex
 ```
 
----
+This downloads the suite to `Documents\RTSS-Modern-HUD` and runs the installer. Run the same line again later to update; your settings are kept.
 
-## 📖 Deep Customization & Architecture Manual
+**Option B: download.** Click **Code > Download ZIP** above, extract it anywhere, and double-click **`install.bat`**.
 
-Looking to build your own custom layout, understand RTSS hypertext syntax, or teach an AI coding agent how to build RTSS overlays?
+Windows asks for Administrator permission once. RTSS runs as Administrator, so the installer needs the same rights to restart it.
 
-Check out **[`CUSTOM_HUD_GUIDE.md`](CUSTOM_HUD_GUIDE.md)** in this repository:
-- Complete RTSS tag reference (`<P>`, `<E>`, `<C=...>`, `<G=...>`).
-- Screen centering math and extent calculations.
-- Dynamic color formula reference.
-- Detailed root cause analysis of historical RTSS bugs (legacy brown box, solid cyan graph bug, zoom slider overrides).
-- Instructions for modifying hardware models (Intel/AMD/NVIDIA), TDP limits, and RAM sizes.
+## Hotkeys
 
----
+| Keys | Action |
+| :--- | :--- |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> | Favourite style 1 (default: Panorama) |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>2</kbd> | Favourite style 2 (default: Corner Card) |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>3</kbd> | Favourite style 3 (default: FPS Only) |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>4</kbd> | Next style: steps through all nine |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>5</kbd> | Hide / show the HUD |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | Framerate limiter on / off |
 
-## 🔧 30-Second Hardware Portability Guide
+Every key can be changed in `config\hud.config.psd1`. The installer warns you if one clashes with another RTSS hotkey.
 
-If you are using this suite on a different PC or laptop:
+## Styles
 
-1. Open `overlays\Arctic-Edge-TopCenter.ovl` in any text editor.
-2. Search and replace:
-   - `RTX 3070` ➔ Your GPU (e.g. `RTX 4080`, `RX 7800 XT`).
-   - `8.0 GB` ➔ Your GPU VRAM capacity.
-   - `6800H` ➔ Your CPU (e.g. `13700H`, `7800X3D`).
-   - `32.0 GB` ➔ Your physical system RAM capacity (e.g. `16.0 GB`, `64.0 GB`).
-3. Re-run `install.bat` to deploy the modified profile.
+| Style | Where | Shows |
+| :--- | :--- | :--- |
+| **Panorama** | top centre | Two-row bar: FPS, 1% and 0.1% lows, average, GPU and CPU temperature, load, power and clocks, VRAM and RAM |
+| **Panorama XL** | top centre | The same bar at 130% size, for 4K screens and couch gaming |
+| **Slim Bar** | top centre | One line: FPS, 1% low, GPU, CPU, memory |
+| **Corner Card** | top left | Glass card, one stat per row with aligned values |
+| **Frametime Graph** | top left | Glass panel with FPS, frametime, lows and a live frametime graph |
+| **Thermal Watch** | top right | GPU and CPU temperature, load, power, clocks and memory, for spotting throttling |
+| **Benchmark** | top left | Glass card with live, average, minimum and maximum FPS, lows, frametime, API and resolution |
+| **FPS Only** | top right | Large FPS with its 1% low underneath |
+| **Stealth** | bottom right | Tiny, dim FPS and temperatures |
 
----
+Themes: **Arctic** (ice blue, the default), **Neon** (acid green and magenta), **Amber** (cockpit amber), **Violet** (violet and aqua) and **Mono** (white; colour only for warnings).
 
-## 📜 License
-MIT License. Free for personal, non-commercial, and commercial gaming setups.
+## Personalise
 
+Open **`config\hud.config.psd1`** in Notepad. Every setting has a comment explaining it. You can change:
+
+- the theme, single colours, the font and its size
+- the warning temperatures and your target FPS
+- which three styles are your favourites, and which styles <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>4</kbd> steps through
+- all six hotkeys
+- the GPU and CPU names shown, and which GPU to read on laptops with two
+
+Save the file, then double-click `install.bat` again to apply it.
+
+For quick changes without editing files, double-click **`switch-hud.bat`**. It opens a menu for the theme, start style, favourites and FPS limit. It also works from the command line or a desktop shortcut:
+
+```bat
+switch-hud.bat -Theme Neon
+switch-hud.bat -Start thermal
+switch-hud.bat -Favourites "panorama,graph,fps-only"
+switch-hud.bat -FpsLimit 141
+switch-hud.bat -Reset
+```
+
+The switcher saves your choices to `config\hud.config.local.psd1`, so updates never overwrite them.
+
+To change what a style shows, or to make your own, see **[docs/CUSTOMIZING.md](docs/CUSTOMIZING.md)**. Each style is a short file in `styles\` written with readable tokens like `{FPS}` and `{GPU_TEMP}`.
+
+## Uninstall
+
+Double-click **`uninstall.bat`**. It removes the HUD files and puts back every RTSS setting the installer changed. Settings you changed yourself since then are kept. The backup folder (`Backup_ModernHUD_...` inside your RTSS folder) stays, in case you want anything from it.
+
+## Troubleshooting
+
+**The HUD doesn't appear.** Make sure RTSS is running (system tray) and press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>5</kbd> in case it's hidden. Some games with anti-cheat block all overlays.
+
+**GPU shows 0% or the wrong name.** On laptops with two GPUs, set `GpuIndex = 2` in `config\hud.config.psd1` and run `install.bat` again.
+
+**A value is blank.** Not every PC reports every sensor; laptops often have no GPU fan speed, for example. The 1% and 0.1% lows stay blank for the first few seconds of a game.
+
+**A hotkey does nothing.** Another program may be using the same keys. Pick different ones in `config\hud.config.psd1`.
+
+More in [docs/CUSTOMIZING.md](docs/CUSTOMIZING.md#troubleshooting).
+
+## License
+
+[MIT](LICENSE). Free to use, change and share.

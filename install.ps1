@@ -1,285 +1,342 @@
+#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Installs custom RTSS HUD layouts, configures multi-layout in-game hotkeys,
-    and enables true transparent rendering for RivaTuner Statistics Server.
+    Installs (or updates) the RTSS Modern HUD Suite.
 
 .DESCRIPTION
-    Interactive & automated setup script that:
-    1. Auto-detects or prompts for the RTSS installation directory.
-    2. Gracefully handles running RTSS instances.
-    3. Creates timestamped backups of existing configuration files.
-    4. Deploys custom .ovl and .ovx overlay presets.
-    5. Configures in-game hotkeys (Ctrl+Shift+1, 2, 7, 8, 9, L).
-    6. Optimizes global profile for seamless see-through transparency.
-    7. Optionally launches/restarts RTSS.
-#>
+    1. Finds RivaTuner Statistics Server (RTSS).
+    2. Builds the HUD from config\hud.config.psd1, styles\ and themes\.
+    3. Closes RTSS. It must be restarted to load new hotkeys and overlays.
+    4. Remembers your current RTSS settings, the first time only, so that
+       uninstall.bat can put them back.
+    5. Moves the old v1 overlays of this project out of the way.
+    6. Copies the new overlays into RTSS\Plugins\Client\Overlays.
+    7. Sets the hotkeys, the start-up overlay and the OSD options, and makes
+       sure the Overlay Editor and Hotkey Handler plugins are enabled.
+    8. Starts RTSS again and prints your hotkeys.
 
+    Only the settings listed in step 7 are changed. Everything else in your
+    RTSS configuration is left exactly as it was.
+
+    Running it again after editing config\hud.config.psd1 rebuilds and
+    redeploys. That is how you apply changes.
+
+.PARAMETER RtssPath
+    RTSS installation folder. Normally detected automatically.
+
+.PARAMETER FpsLimit
+    Also set the RTSS framerate limit, e.g. 144. 0 turns the limit off.
+    Leave out to keep your current limit.
+
+.PARAMETER KeepLegacy
+    Do not remove the overlays installed by version 1 of this project.
+
+.PARAMETER NoRestart
+    Do not close or start RTSS. The changes take effect the next time RTSS
+    starts.
+
+.PARAMETER Silent
+    No questions, no "press Enter" at the end. For scripts.
+
+.PARAMETER ConfigPath
+    Use a different settings file instead of config\hud.config.psd1.
+
+.EXAMPLE
+    .\install.ps1
+    Normal install or update.
+
+.EXAMPLE
+    .\install.ps1 -FpsLimit 141
+    Install and cap the framerate at 141 FPS.
+#>
 [CmdletBinding()]
 param(
-    [Parameter(Position=0)]
-    [string]$RtssPath = "",
-
-    [Parameter()]
-    [switch]$Silent = $false,
-
-    [Parameter()]
-    [switch]$NoRestart = $false
+    [Parameter(Position = 0)][string]$RtssPath = '',
+    [int]$FpsLimit = -1,
+    [switch]$KeepLegacy,
+    [switch]$NoRestart,
+    [switch]$Silent,
+    [string]$ConfigPath = '',
+    # Internal: set when this script relaunched itself as Administrator.
+    [switch]$Elevated
 )
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 2.0
+Import-Module (Join-Path $PSScriptRoot 'lib\ModernHud.psm1') -Force -DisableNameChecking
 
-function Write-Header {
-    Clear-Host
-    Write-Host "========================================================================" -ForegroundColor Cyan
-    Write-Host "         RivaTuner Statistics Server (RTSS) Custom HUD Suite            " -ForegroundColor White
-    Write-Host "            Automated Layout Deployment & Hotkey Configurator           " -ForegroundColor Yellow
-    Write-Host "========================================================================" -ForegroundColor Cyan
-    Write-Host ""
+$Prefix = Get-HudFilePrefix
+
+# Files version 1 of this project copied into the Overlays folder. They are
+# moved into the backup folder (not deleted) unless -KeepLegacy is used.
+$LegacyNames = @(
+    'Arctic-Edge-TopCenter', 'Legion-RTX3070-130FPS', 'Legion-Stealth-Arctic',
+    'Legion-Tactical-Amber', 'Legion-TopCenter-Bar', 'Legion-TopCenter-XL',
+    'Neon-Circuit-Compact', 'Neon-Memory-Focus', 'Violet-Performance-Graphs'
+)
+
+# RTSS config files this installer edits, relative to the RTSS folder.
+$HotkeyCfg = 'Plugins\Client\HotkeyHandler.cfg'
+$EditorCfg = 'Plugins\Client\OverlayEditor.cfg'
+$GlobalProfile = 'Profiles\Global'
+$MainConfig = 'Profiles\Config'
+
+function Wait-ForEnter {
+    # Keep the Administrator window open so the result can be read.
+    if ($Elevated -and -not $Silent) { [void](Read-Host "`nPress Enter to close this window") }
 }
 
-function Find-RtssPath {
-    param([string]$SuggestedPath)
+try {
+    Write-Host ''
+    Write-Host '==================================================================' -ForegroundColor Cyan
+    Write-Host '   RTSS Modern HUD Suite - installer' -ForegroundColor White
+    Write-Host '==================================================================' -ForegroundColor Cyan
+    Write-Host ''
 
-    if (-not [string]::IsNullOrWhiteSpace($SuggestedPath) -and (Test-Path (Join-Path $SuggestedPath "RTSS.exe"))) {
-        return (Resolve-Path $SuggestedPath).Path
+    #region ------------------------------------------------------------ 1. Find RTSS
+    $rtss = Find-RtssPath -SuggestedPath $RtssPath -RepoRoot $PSScriptRoot
+    if (-not $rtss) {
+        if ($Silent) { throw 'RivaTuner Statistics Server was not found. Pass its folder with -RtssPath.' }
+        Write-HudWarn 'RivaTuner Statistics Server was not found automatically.'
+        Write-Host '    Install it from https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/'
+        Write-Host '    or type the folder that contains RTSS.exe.'
+        while (-not $rtss) {
+            $answer = Read-Host 'RTSS folder (empty to cancel)'
+            if ([string]::IsNullOrWhiteSpace($answer)) { throw 'Cancelled.' }
+            $rtss = Find-RtssPath -SuggestedPath $answer.Trim().Trim('"')
+            if (-not $rtss) { Write-HudFail "RTSS.exe is not in '$answer'." }
+        }
+    }
+    Write-HudOk "RTSS found: $rtss"
+    #endregion
+
+    #region ------------------------------------------------------------ 2. Administrator rights
+    $running = @(Get-RtssProcess).Count -gt 0
+    $needAdmin = (-not (Test-FolderWritable -Path $rtss)) -or ($running -and -not $NoRestart)
+    if ($needAdmin -and -not (Test-IsAdmin)) {
+        if ($Elevated) { throw 'Still no Administrator rights after relaunching. Right-click install.bat and choose "Run as administrator".' }
+        Write-HudStep 'RTSS runs as Administrator, so the installer needs Administrator rights to restart it.'
+        Write-HudStep 'Windows will ask for permission; the installer continues in a new window.'
+        $params = @{}
+        foreach ($k in $PSBoundParameters.Keys) { $params[$k] = $PSBoundParameters[$k] }
+        $params['RtssPath'] = $rtss
+        $code = Invoke-HudElevated -ScriptPath $PSCommandPath -Parameters $params
+        if ($code -eq 0) { Write-HudOk 'Installation finished (see the Administrator window for details).' }
+        else { Write-HudFail "Installation failed in the Administrator window (exit code $code)." }
+        exit $code
+    }
+    #endregion
+
+    #region ------------------------------------------------------------ 3. Build
+    Write-HudStep 'Building the HUD from your settings...'
+    $buildArgs = @{ RtssPath = $rtss; FpsLimitHint = $FpsLimit }
+    if ($ConfigPath) { $buildArgs['ConfigPath'] = $ConfigPath }
+    $build = & (Join-Path $PSScriptRoot 'build.ps1') @buildArgs
+    #endregion
+
+    #region ------------------------------------------------------------ 4. Close RTSS
+    $wasRunning = $false
+    if (-not $NoRestart) {
+        Write-HudStep 'Closing RTSS so it can load the new files when it starts again...'
+        $wasRunning = Stop-Rtss
+    }
+    #endregion
+
+    #region ------------------------------------------------------------ 5. Backup and change record
+    # The FIRST install creates Backup_ModernHUD_<date> with:
+    #   - full copies of the RTSS files we edit (a safety net)
+    #   - install-record.psd1: the original value of every setting we change
+    # Later runs (updates, switch-hud) add to the same record, so uninstall
+    # always returns to the settings from before the very first install.
+    $backup = Get-ChildItem -LiteralPath $rtss -Directory -Filter 'Backup_ModernHUD_*' |
+        Where-Object { $_.Name -notlike '*-restored' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'install-record.psd1')) } |
+        Sort-Object Name -Descending | Select-Object -First 1
+    $record = New-Object System.Collections.Generic.List[object]
+    $legacyMoved = New-Object System.Collections.Generic.List[string]
+    if ($backup) {
+        $backupDir = $backup.FullName
+        $data = Import-PowerShellDataFile -LiteralPath (Join-Path $backupDir 'install-record.psd1')
+        foreach ($e in @($data.Settings)) { if ($e) { $record.Add($e) } }
+        foreach ($f in @($data.LegacyFiles)) { if ($f) { $legacyMoved.Add($f) } }
+        Write-HudOk "Your original RTSS settings are already saved in $($backup.Name)"
+    } else {
+        $backupDir = Join-Path $rtss ('Backup_ModernHUD_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
+        foreach ($rel in $HotkeyCfg, $EditorCfg, $GlobalProfile, $MainConfig) {
+            $src = Join-Path $rtss $rel
+            if (Test-Path -LiteralPath $src) {
+                $dst = Join-Path $backupDir $rel
+                New-Item -ItemType Directory -Path (Split-Path -Parent $dst) -Force | Out-Null
+                Copy-Item -LiteralPath $src -Destination $dst -Force
+            }
+        }
+        New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
+        Write-HudOk "Saved your current RTSS settings to $(Split-Path -Leaf $backupDir)"
     }
 
-    # 1. Check parent directory if script is inside RTSS subfolder
-    $parentCandidate = (Get-Item $PSScriptRoot).Parent.FullName
-    if (Test-Path (Join-Path $parentCandidate "RTSS.exe")) {
-        return (Resolve-Path $parentCandidate).Path
+    function Save-Record {
+        $settings = @($record | ForEach-Object { $_ })
+        $text = @(
+            '# Written by install.ps1 (RTSS Modern HUD Suite). uninstall.ps1 reads this'
+            '# file to put back every setting the installer changed. Do not edit.'
+            (ConvertTo-Psd1Text -Value @{ Settings = $settings; LegacyFiles = @($legacyMoved | ForEach-Object { $_ }) })
+        ) -join "`r`n"
+        Write-AnsiLines -Path (Join-Path $backupDir 'install-record.psd1') -Lines @($text)
     }
 
-    # 2. Check Registry
-    $regPaths = @(
-        "HKLM:\SOFTWARE\WOW6432Node\Micro-Star International\RivaTuner Statistics Server",
-        "HKLM:\SOFTWARE\Micro-Star International\RivaTuner Statistics Server",
-        "HKCU:\SOFTWARE\Unwinder\RTSS"
-    )
-    foreach ($reg in $regPaths) {
-        if (Test-Path $reg) {
-            $val = (Get-ItemProperty -Path $reg -ErrorAction SilentlyContinue).InstallPath
-            if (-not [string]::IsNullOrWhiteSpace($val) -and (Test-Path (Join-Path $val "RTSS.exe"))) {
-                return (Resolve-Path $val).Path
+    function Set-RecordedValues([string]$RelPath, [string]$Section, [System.Collections.IDictionary]$Values) {
+        # Record each key's value from before the first change, then set it.
+        $path = Join-Path $rtss $RelPath
+        foreach ($k in $Values.Keys) {
+            $known = $record | Where-Object { $_.File -eq $RelPath -and $_.Section -eq $Section -and $_.Key -eq $k }
+            if (-not $known) {
+                $old = Get-IniValue -Path $path -Section $Section -Key $k
+                $record.Add(@{ File = $RelPath; Section = $Section; Key = $k; Existed = ($null -ne $old); Value = [string]$old })
+            }
+        }
+        Save-Record
+        Set-IniValues -Path $path -Section $Section -Values $Values
+    }
+    Save-Record
+    #endregion
+
+    #region ------------------------------------------------------------ 6. Old v1 overlays
+    $overlayDir = Join-Path $rtss 'Plugins\Client\Overlays'
+    New-Item -ItemType Directory -Path $overlayDir -Force | Out-Null
+    if (-not $KeepLegacy) {
+        $moved = 0
+        foreach ($name in $LegacyNames) {
+            foreach ($ext in '.ovl', '.ovx') {
+                $file = Join-Path $overlayDir ($name + $ext)
+                if (Test-Path -LiteralPath $file) {
+                    $dst = Join-Path $backupDir ('Plugins\Client\Overlays\' + $name + $ext)
+                    New-Item -ItemType Directory -Path (Split-Path -Parent $dst) -Force | Out-Null
+                    Move-Item -LiteralPath $file -Destination $dst -Force
+                    if (-not $legacyMoved.Contains($name + $ext)) { $legacyMoved.Add($name + $ext) }
+                    $moved++
+                }
+            }
+        }
+        Save-Record
+        if ($moved) { Write-HudOk "Moved $moved old v1 overlay files into the backup folder" }
+    }
+    #endregion
+
+    #region ------------------------------------------------------------ 7. Copy the new overlays
+    # Remove what a previous install of this suite deployed, then copy the
+    # fresh build. Only files starting with "ModernHUD" are touched.
+    Get-ChildItem -LiteralPath $overlayDir -Filter "$Prefix-*.ovl" -File | Remove-Item -Force
+    $pageDir = Join-Path $overlayDir $build.PageDir
+    if (Test-Path -LiteralPath $pageDir) { Remove-Item -LiteralPath $pageDir -Recurse -Force }
+    Get-ChildItem -LiteralPath $build.OutputDir | Copy-Item -Destination $overlayDir -Recurse -Force
+    $count = (Get-ChildItem -LiteralPath $build.OutputDir -Recurse -File).Count
+    Write-HudOk "Copied $count files to Plugins\Client\Overlays"
+    #endregion
+
+    #region ------------------------------------------------------------ 8. RTSS settings
+    $hk = $build.Hotkeys
+
+    # Warn when one of our keys is already used by another RTSS hotkey.
+    $ours = @('OSDToggleHotkey', 'LimiterToggleHotkey', 'OVM1Hotkey', 'OVM2Hotkey', 'OVM3Hotkey', 'OVM4Hotkey')
+    $current = Get-IniSection -Path (Join-Path $rtss $HotkeyCfg) -Section 'Settings'
+    foreach ($key in $current.Keys) {
+        if ($key -notmatch 'Hotkey$' -or $ours -contains $key) { continue }
+        $code = ([string]$current[$key]).Trim().ToUpperInvariant().PadLeft(8, '0')
+        if ($code -eq '00000000') { continue }
+        foreach ($h in $hk.Values) {
+            if ($h.Code -eq $code) {
+                Write-HudWarn "$($h.Text) ($($h.Name)) is also RTSS's $key. Change one of them, or both actions will happen."
             }
         }
     }
 
-    # 3. Check Standard Default Installation Directories
-    $commonDirs = @(
-        "C:\UserInstalledProgram\RivaTuner Statistics Server",
-        "C:\Program Files (x86)\RivaTuner Statistics Server",
-        "C:\Program Files\RivaTuner Statistics Server",
-        "D:\Program Files (x86)\RivaTuner Statistics Server",
-        "D:\Program Files\RivaTuner Statistics Server",
-        "E:\Program Files (x86)\RivaTuner Statistics Server"
-    )
-    foreach ($dir in $commonDirs) {
-        if (Test-Path (Join-Path $dir "RTSS.exe")) {
-            return (Resolve-Path $dir).Path
+    # Hotkey Handler: four overlay-message slots + hide/show + limiter.
+    $hotkeys = [ordered]@{
+        OSDToggleHotkey     = $hk['HideShow'].Code
+        LimiterToggleHotkey = $hk['Limiter'].Code
+    }
+    for ($i = 1; $i -le 3; $i++) {
+        $deck = $build.Decks | Where-Object { $_.Number -eq $i }
+        if ($deck) {
+            $hotkeys["OVM${i}Hotkey"]  = $hk["Favourite$i"].Code
+            $hotkeys["OVM${i}Desc"]    = "$Prefix - $($deck.StyleName)"
+            $hotkeys["OVM${i}Message"] = 'Load'                 # load an overlay file
+            $hotkeys["OVM${i}Layer"]   = ''
+            $hotkeys["OVM${i}Params"]  = $deck.File
+        } else {
+            # Fewer than three favourites: switch the spare slot off.
+            $hotkeys["OVM${i}Hotkey"]  = '00000000'
+            $hotkeys["OVM${i}Desc"]    = ''
+            $hotkeys["OVM${i}Message"] = ''
+            $hotkeys["OVM${i}Layer"]   = ''
+            $hotkeys["OVM${i}Params"]  = ''
         }
     }
+    # NextTextLine with an empty layer moves every layer's page file to its
+    # next line together, which shows the next style (see build.ps1).
+    $hotkeys['OVM4Hotkey']  = $hk['NextStyle'].Code
+    $hotkeys['OVM4Desc']    = "$Prefix - next style"
+    $hotkeys['OVM4Message'] = 'NextTextLine'
+    $hotkeys['OVM4Layer']   = ''
+    $hotkeys['OVM4Params']  = ''
+    Set-RecordedValues $HotkeyCfg 'Settings' $hotkeys
 
-    return $null
+    # Overlay Editor: start on favourite 1.
+    Set-RecordedValues $EditorCfg 'Settings' ([ordered]@{ Layout = $build.Decks[0].File })
+
+    # RTSS itself: enable both plugins (fresh RTSS installs ship them off).
+    Set-RecordedValues $MainConfig 'Plugins' ([ordered]@{ 'OverlayEditor.dll' = '1'; 'HotkeyHandler.dll' = '1' })
+
+    # On-screen display: turn the OSD on, and turn off RTSS's classic text
+    # background, fill and frametime history. The HUD draws its own; leaving
+    # them on adds a dark box behind it.
+    Set-RecordedValues $GlobalProfile 'OSD' ([ordered]@{ EnableOSD = '1'; EnableBgnd = '0'; EnableFill = '0'; EnableFrametimeHistory = '0' })
+
+    if ($FpsLimit -ge 0) {
+        Set-RecordedValues $GlobalProfile 'Framerate' ([ordered]@{ Limit = [string]$FpsLimit })
+        if ($FpsLimit -eq 0) { Write-HudOk 'Framerate limit turned off' } else { Write-HudOk "Framerate limit set to $FpsLimit FPS" }
+    }
+    Write-HudOk 'Hotkeys, start-up overlay and OSD options set'
+    #endregion
+
+    #region ------------------------------------------------------------ 9. Start RTSS
+    if ($NoRestart) {
+        Write-HudWarn 'RTSS was not restarted (-NoRestart). Restart it to see the changes.'
+    } else {
+        Start-Rtss -RtssPath $rtss
+        if ($wasRunning) { Write-HudOk 'RTSS restarted' } else { Write-HudOk 'RTSS started' }
+    }
+    #endregion
+
+    #region ------------------------------------------------------------ 10. Cheat sheet
+    Write-Host ''
+    Write-Host '------------------------------------------------------------------' -ForegroundColor Cyan
+    Write-Host '  Installed. In any game:' -ForegroundColor Green
+    Write-Host ''
+    foreach ($d in $build.Decks) {
+        $key = $hk["Favourite$($d.Number)"].Text
+        if ($key -ne 'None') { Write-Host ('    {0,-16} {1}' -f $key, $d.StyleName) }
+    }
+    $styleNames = @{}
+    foreach ($s in $build.Styles) { $styleNames[$s.Id] = $s.Name }
+    if ($hk['NextStyle'].Text -ne 'None') { Write-Host ('    {0,-16} next style ({1} in the cycle)' -f $hk['NextStyle'].Text, $build.Cycle.Count) }
+    if ($hk['HideShow'].Text -ne 'None') { Write-Host ('    {0,-16} hide / show the HUD' -f $hk['HideShow'].Text) }
+    if ($hk['Limiter'].Text -ne 'None') { Write-Host ('    {0,-16} framerate limiter on / off' -f $hk['Limiter'].Text) }
+    Write-Host ''
+    Write-Host ('  Cycle: ' + (($build.Cycle | ForEach-Object { $styleNames[$_] }) -join ' > ')) -ForegroundColor DarkGray
+    Write-Host '  Personalise: edit config\hud.config.psd1, then run install.bat again,' -ForegroundColor DarkGray
+    Write-Host '  or use switch-hud.bat. Undo everything: uninstall.bat' -ForegroundColor DarkGray
+    Write-Host '------------------------------------------------------------------' -ForegroundColor Cyan
+    #endregion
+
+    Wait-ForEnter
+    exit 0
 }
-
-# --- Execution Entry Point ---
-Write-Header
-
-$sourceOverlaysDir = Join-Path $PSScriptRoot "overlays"
-if (-not (Test-Path $sourceOverlaysDir)) {
-    Write-Host "[-] Error: 'overlays' folder not found at: $sourceOverlaysDir" -ForegroundColor Red
+catch {
+    Write-Host ''
+    Write-HudFail $_.Exception.Message
+    if ($_.InvocationInfo -and $_.InvocationInfo.ScriptName) {
+        Write-Host ("    at {0}:{1}" -f (Split-Path -Leaf $_.InvocationInfo.ScriptName), $_.InvocationInfo.ScriptLineNumber) -ForegroundColor DarkGray
+    }
+    Wait-ForEnter
     exit 1
 }
-
-# 1. Determine RTSS Installation Path
-$detectedPath = Find-RtssPath -SuggestedPath $RtssPath
-$targetPath = ""
-
-if ($detectedPath) {
-    if ($Silent) {
-        $targetPath = $detectedPath
-    } else {
-        Write-Host "[+] Detected RTSS installation at:" -ForegroundColor Green
-        Write-Host "    $detectedPath" -ForegroundColor White
-        Write-Host ""
-        $answer = Read-Host "Use this path? [Y/n] (or type a custom path)"
-        if ([string]::IsNullOrWhiteSpace($answer) -or $answer.Trim().ToLower() -eq "y" -or $answer.Trim().ToLower() -eq "yes") {
-            $targetPath = $detectedPath
-        } elseif ($answer.Trim().ToLower() -ne "n") {
-            if (Test-Path (Join-Path $answer "RTSS.exe")) {
-                $targetPath = (Resolve-Path $answer).Path
-            } else {
-                Write-Host "[-] Specified path does not contain RTSS.exe. Falling back to prompt." -ForegroundColor Yellow
-            }
-        }
-    }
-}
-
-while ([string]::IsNullOrWhiteSpace($targetPath)) {
-    Write-Host ""
-    $inputPath = Read-Host "Enter your RTSS installation directory (e.g. C:\Program Files (x86)\RivaTuner Statistics Server)"
-    if ([string]::IsNullOrWhiteSpace($inputPath)) {
-        Write-Host "[-] Path cannot be empty." -ForegroundColor Red
-        continue
-    }
-    if (Test-Path (Join-Path $inputPath "RTSS.exe")) {
-        $targetPath = (Resolve-Path $inputPath).Path
-    } else {
-        Write-Host "[-] RTSS.exe was not found in: $inputPath. Please check the path and retry." -ForegroundColor Red
-    }
-}
-
-Write-Host ""
-Write-Host "[✓] Target RTSS Path: $targetPath" -ForegroundColor Green
-Write-Host ""
-
-# 2. Check for Running RTSS Processes
-$rtssProcesses = Get-Process -Name "RTSS", "RTSSHooks64", "RTSSHooks" -ErrorAction SilentlyContinue
-$wasRunning = ($rtssProcesses.Count -gt 0)
-
-if ($wasRunning) {
-    Write-Host "[!] RivaTuner Statistics Server is currently running." -ForegroundColor Yellow
-    if (-not $Silent) {
-        $closeChoice = Read-Host "Close RTSS now to apply files and avoid file locks? [Y/n]"
-        if ([string]::IsNullOrWhiteSpace($closeChoice) -or $closeChoice.Trim().ToLower() -eq "y" -or $closeChoice.Trim().ToLower() -eq "yes") {
-            Write-Host "[*] Stopping RTSS processes..." -ForegroundColor Cyan
-            Stop-Process -Name "RTSS" -Force -ErrorAction SilentlyContinue
-            Start-Sleep -Seconds 1
-        }
-    } else {
-        Stop-Process -Name "RTSS" -Force -ErrorAction SilentlyContinue
-        Start-Sleep -Seconds 1
-    }
-}
-
-# 3. Create Backup
-$backupDirName = "Backup_CustomHUD_" + (Get-Date -Format "yyyyMMdd_HHmmss")
-$backupDir = Join-Path $targetPath $backupDirName
-New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
-Write-Host "[+] Created configuration backup at: $backupDirName" -ForegroundColor Cyan
-
-$cfgFiles = @(
-    "Plugins\Client\HotkeyHandler.cfg",
-    "Plugins\Client\OverlayEditor.cfg",
-    "Profiles\Global"
-)
-foreach ($cfg in $cfgFiles) {
-    $fullCfgPath = Join-Path $targetPath $cfg
-    if (Test-Path $fullCfgPath) {
-        $destBackup = Join-Path $backupDir (Split-Path $cfg -Leaf)
-        Copy-Item -Path $fullCfgPath -Destination $destBackup -Force
-    }
-}
-
-# 4. Deploy Overlays
-$destOverlaysDir = Join-Path $targetPath "Plugins\Client\Overlays"
-if (-not (Test-Path $destOverlaysDir)) {
-    New-Item -ItemType Directory -Path $destOverlaysDir -Force | Out-Null
-}
-
-$overlayFiles = Get-ChildItem -Path $sourceOverlaysDir -File
-Write-Host "[*] Copying $($overlayFiles.Count) custom overlay files to $destOverlaysDir..." -ForegroundColor Cyan
-
-foreach ($f in $overlayFiles) {
-    Copy-Item -Path $f.FullName -Destination (Join-Path $destOverlaysDir $f.Name) -Force
-    Write-Host "    -> Installed $($f.Name)" -ForegroundColor DarkGray
-}
-
-# 5. Configure In-Game Hotkeys (HotkeyHandler.cfg)
-$hotkeyCfgPath = Join-Path $targetPath "Plugins\Client\HotkeyHandler.cfg"
-$hotkeyContent = @"
-[Settings]
-OSDToggleHotkey=00030039
-LimiterToggleHotkey=0003004C
-OVM1Hotkey=00030031
-OVM1Desc=Hardware Dual-Tone Compact Card
-OVM1Message=Load
-OVM1Params=Legion-RTX3070-130FPS.ovl
-OVM2Hotkey=00030032
-OVM2Desc=Legion Cyber Neon Compact Card
-OVM2Message=Load
-OVM2Params=Neon-Circuit-Compact.ovl
-OVM3Hotkey=00030038
-OVM3Desc=Panoramic Transparent Top Bar
-OVM3Message=Load
-OVM3Params=Arctic-Edge-TopCenter.ovl
-OVM4Hotkey=00030037
-OVM4Desc=Panoramic Jumbo Top Bar
-OVM4Message=Load
-OVM4Params=Legion-TopCenter-XL.ovl
-"@
-
-$enc = [System.Text.Encoding]::GetEncoding(1252)
-[System.IO.File]::WriteAllText($hotkeyCfgPath, $hotkeyContent, $enc)
-Write-Host "[✓] Configured in-game hotkey profile in HotkeyHandler.cfg" -ForegroundColor Green
-
-# 6. Set Default Active Overlay (OverlayEditor.cfg)
-$overlayEditorCfgPath = Join-Path $targetPath "Plugins\Client\OverlayEditor.cfg"
-$editorContent = @"
-[Settings]
-Layout=Arctic-Edge-TopCenter.ovl
-"@
-[System.IO.File]::WriteAllText($overlayEditorCfgPath, $editorContent, $enc)
-Write-Host "[✓] Set active default overlay to 'Arctic-Edge-TopCenter.ovl'" -ForegroundColor Green
-
-# 7. Optimize Global Profile for Transparent Top Bar
-$globalProfilePath = Join-Path $targetPath "Profiles\Global"
-if (Test-Path $globalProfilePath) {
-    $globalLines = [System.IO.File]::ReadAllLines($globalProfilePath, $enc)
-    $modified = $false
-    $newLines = @()
-
-    foreach ($line in $globalLines) {
-        if ($line -match "^\s*EnableBgnd\s*=") {
-            $newLines += "EnableBgnd = 0"
-            $modified = $true
-        } elseif ($line -match "^\s*EnableFill\s*=") {
-            $newLines += "EnableFill = 0"
-            $modified = $true
-        } elseif ($line -match "^\s*EnableFrametimeHistory\s*=") {
-            $newLines += "EnableFrametimeHistory = 0"
-            $modified = $true
-        } else {
-            $newLines += $line
-        }
-    }
-
-    if ($modified) {
-        [System.IO.File]::WriteAllLines($globalProfilePath, $newLines, $enc)
-        Write-Host "[✓] Optimized Profiles\Global (disabled legacy RTSS brown box & orange wire)" -ForegroundColor Green
-    }
-}
-
-# 8. Finished Summary
-Write-Host ""
-Write-Host "========================================================================" -ForegroundColor Cyan
-Write-Host "                     SUCCESSFULLY DEPLOYED!                             " -ForegroundColor Green
-Write-Host "========================================================================" -ForegroundColor Cyan
-Write-Host ""
-Write-Host " In-Game Hotkeys Ready:" -ForegroundColor Yellow
-Write-Host "   Ctrl + Shift + 8  ->  Panoramic Transparent Top Bar (Flagship 4-Zone)" -ForegroundColor White
-Write-Host "   Ctrl + Shift + 7  ->  Panoramic Jumbo Top Bar (Extra Large -38pt)" -ForegroundColor White
-Write-Host "   Ctrl + Shift + 1  ->  Hardware Dual-Tone Compact Card" -ForegroundColor White
-Write-Host "   Ctrl + Shift + 2  ->  Legion Cyber Neon Compact Card" -ForegroundColor White
-Write-Host "   Ctrl + Shift + 9  ->  Toggle HUD Overlay On / Off" -ForegroundColor White
-Write-Host "   Ctrl + Shift + L  ->  Toggle Framerate Limiter On / Off" -ForegroundColor White
-Write-Host ""
-Write-Host " Backups saved to: $backupDirName" -ForegroundColor DarkGray
-Write-Host ""
-
-# 9. Optional RTSS Restart
-if (-not $NoRestart) {
-    if ($Silent -and $wasRunning) {
-        Start-Process (Join-Path $targetPath "RTSS.exe")
-    } elseif (-not $Silent) {
-        $startAnswer = Read-Host "Launch / Restart RivaTuner Statistics Server now? [Y/n]"
-        if ([string]::IsNullOrWhiteSpace($startAnswer) -or $startAnswer.Trim().ToLower() -eq "y" -or $startAnswer.Trim().ToLower() -eq "yes") {
-            Write-Host "[*] Launching RTSS..." -ForegroundColor Cyan
-            Start-Process (Join-Path $targetPath "RTSS.exe")
-        }
-    }
-}
-
-Write-Host "Done! Enjoy your clean, high-performance in-game HUD." -ForegroundColor Green
-

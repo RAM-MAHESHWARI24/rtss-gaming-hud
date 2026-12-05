@@ -1,26 +1,15 @@
 @echo off
+rem ======================================================================
+rem  RTSS Modern HUD Suite - double-click to install or update.
+rem
+rem  Runs install.ps1. "-ExecutionPolicy Bypass" applies to this one run
+rem  only; your system's PowerShell policy is not changed.
+rem  Extra options are passed through, e.g.:  install.bat -FpsLimit 141
+rem ======================================================================
 setlocal
-title RTSS Custom HUD Installer
-
-:: Change working directory to script directory
 cd /d "%~dp0"
-
-echo ========================================================================
-echo          RivaTuner Statistics Server (RTSS) Custom HUD Suite             
-echo                      Automated Setup Launcher                            
-echo ========================================================================
-echo.
-
-:: Execute PowerShell installer with execution policy bypass
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" %*
-
-if %ERRORLEVEL% NEQ 0 (
-    echo.
-    echo [!] An error occurred during installation (Exit code: %ERRORLEVEL%).
-    pause
-    exit /b %ERRORLEVEL%
-)
-
+set "code=%ERRORLEVEL%"
 echo.
 pause
-
+exit /b %code%
