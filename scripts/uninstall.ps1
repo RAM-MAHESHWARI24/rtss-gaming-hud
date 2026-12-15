@@ -42,7 +42,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
-Import-Module (Join-Path $PSScriptRoot 'lib\ModernHud.psm1') -Force -DisableNameChecking
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $RepoRoot 'lib\ModernHud.psm1') -Force -DisableNameChecking
 $Prefix = Get-HudFilePrefix
 
 function Wait-ForEnter {
@@ -57,7 +58,7 @@ try {
     Write-Host ''
 
     # 1. Find RTSS and get Administrator rights if needed (see install.ps1).
-    $rtss = Find-RtssPath -SuggestedPath $RtssPath -RepoRoot $PSScriptRoot
+    $rtss = Find-RtssPath -SuggestedPath $RtssPath -RepoRoot $RepoRoot
     if (-not $rtss) { throw 'RivaTuner Statistics Server was not found. Pass its folder with -RtssPath.' }
     Write-HudOk "RTSS found: $rtss"
 

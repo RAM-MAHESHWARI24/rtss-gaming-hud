@@ -67,7 +67,8 @@ if (-not $RtssOnly) {
     if (-not $hasScene) {
         Write-Host '[OK] No ModernHUD scene in OBS: nothing to undo.' -ForegroundColor Green
     } else {
-        try { & (Join-Path $PSScriptRoot 'obs\add-obs-scene.ps1') -Remove }
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        try { & (Join-Path $repoRoot 'obs\add-obs-scene.ps1') -Remove }
         catch {
             Write-Host "[!] OBS: $($_.Exception.Message)" -ForegroundColor Yellow
             $failed += 'OBS'

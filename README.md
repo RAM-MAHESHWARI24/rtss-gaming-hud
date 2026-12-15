@@ -103,14 +103,14 @@ Open **`config\hud.config.psd1`** in Notepad. Every setting has a comment explai
 
 Save the file, then double-click `install.bat` again to apply it.
 
-For quick changes without editing files, double-click **`switch-hud.bat`**. It opens a menu for the theme, start style, favourites and FPS limit. It also works from the command line or a desktop shortcut:
+For quick changes without editing files, double-click **`scripts\switch-hud.bat`**. It opens a menu for the theme, start style, favourites and FPS limit. It also works from the command line or a desktop shortcut:
 
 ```bat
-switch-hud.bat -Theme Neon
-switch-hud.bat -Start thermal
-switch-hud.bat -Favourites "panorama,graph,fps-only"
-switch-hud.bat -FpsLimit 141
-switch-hud.bat -Reset
+scripts\switch-hud.bat -Theme Neon
+scripts\switch-hud.bat -Start thermal
+scripts\switch-hud.bat -Favourites "panorama,graph,fps-only"
+scripts\switch-hud.bat -FpsLimit 141
+scripts\switch-hud.bat -Reset
 ```
 
 The switcher saves your choices to `config\hud.config.local.psd1`, so updates never overwrite them.
@@ -133,7 +133,7 @@ Close OBS, then double-click `obs\add-obs-scene.bat`. Your own scenes are not ch
 
 Double-click **`uninstall.bat`**. It removes the HUD files and puts back every RTSS setting the installer changed. Settings you changed yourself since then are kept. The backup folder (`Backup_ModernHUD_...` inside your RTSS folder) stays, in case you want anything from it.
 
-To undo **everything** in one go, the HUD and the OBS scene, close OBS and double-click **`undo-all.bat`**. Add `-RtssOnly` or `-ObsOnly` to undo just one part. Your own OBS scenes and sources are never removed.
+To undo **everything** in one go, the HUD and the OBS scene, close OBS and double-click **`scripts\undo-all.bat`**. Add `-RtssOnly` or `-ObsOnly` to undo just one part. Your own OBS scenes and sources are never removed.
 
 ## Troubleshooting
 

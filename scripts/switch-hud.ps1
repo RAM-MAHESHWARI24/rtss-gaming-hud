@@ -63,12 +63,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
-Import-Module (Join-Path $PSScriptRoot 'lib\ModernHud.psm1') -Force -DisableNameChecking
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $RepoRoot 'lib\ModernHud.psm1') -Force -DisableNameChecking
 
-$localPath = Join-Path $PSScriptRoot 'config\hud.config.local.psd1'
-$themes = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'themes\themes.psd1')
+$localPath = Join-Path $RepoRoot 'config\hud.config.local.psd1'
+$themes = Import-PowerShellDataFile -LiteralPath (Join-Path $RepoRoot 'themes\themes.psd1')
 $styles = [ordered]@{}
-foreach ($f in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'styles') -Filter '*.psd1' | Sort-Object Name) {
+foreach ($f in Get-ChildItem -LiteralPath (Join-Path $RepoRoot 'styles') -Filter '*.psd1' | Sort-Object Name) {
     $s = Import-PowerShellDataFile -LiteralPath $f.FullName
     $styles[$s.Id] = $s
 }
@@ -125,7 +126,7 @@ try {
     }
 
     $local = Get-LocalSettings
-    $effective = Import-HudConfig -RepoRoot $PSScriptRoot
+    $effective = Import-HudConfig -RepoRoot $RepoRoot
     $changed = [bool]$Reset
     $limit = $FpsLimit
 
@@ -153,7 +154,7 @@ try {
     $interactive = -not ($Theme -or $Favourites.Count -or $Start -or $FpsLimit -ge 0 -or $Reset)
     if ($interactive) {
         while ($true) {
-            $effective = Merge-HudHashtable -Base (Import-HudConfig -RepoRoot $PSScriptRoot -NoLocal) -Override $local
+            $effective = Merge-HudHashtable -Base (Import-HudConfig -RepoRoot $RepoRoot -NoLocal) -Override $local
             $favNames = @($effective['Favourites'] | ForEach-Object { if ($styles.Contains($_)) { $styles[$_].Name } else { $_ } })
             Write-Host ''
             Write-Host '==================================================================' -ForegroundColor Cyan
@@ -211,7 +212,7 @@ try {
     if (-not $changed) { Write-Host 'Nothing to change.'; exit 0 }
 
     # Favourites must also be in the Cycle; add any that are missing.
-    $effective = Merge-HudHashtable -Base (Import-HudConfig -RepoRoot $PSScriptRoot -NoLocal) -Override $local
+    $effective = Merge-HudHashtable -Base (Import-HudConfig -RepoRoot $RepoRoot -NoLocal) -Override $local
     if ($local.ContainsKey('Favourites')) {
         $cycle = @($effective['Cycle'])
         $missing = @($local['Favourites'] | Where-Object { $cycle -notcontains $_ })

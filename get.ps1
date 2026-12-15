@@ -54,8 +54,8 @@ param(
         try { Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing } finally { $ProgressPreference = $old }
 
         Expand-Archive -LiteralPath $zip -DestinationPath $temp -Force
-        $src = Get-ChildItem -LiteralPath $temp -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'install.ps1') } | Select-Object -First 1
-        if (-not $src) { throw 'The download does not look like the RTSS Modern HUD Suite (install.ps1 missing).' }
+        $src = Get-ChildItem -LiteralPath $temp -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'scripts\install.ps1') } | Select-Object -First 1
+        if (-not $src) { throw 'The download does not look like the RTSS Modern HUD Suite (scripts\install.ps1 missing).' }
 
         # Keep the user's own settings when updating.
         $keep = @('config\hud.config.psd1', 'config\hud.config.local.psd1')
@@ -78,12 +78,12 @@ param(
 
     # Run the installer in its own PowerShell, so your execution policy does
     # not need changing.
-    $installer = Join-Path $InstallDir 'install.ps1'
+    $installer = Join-Path $InstallDir 'scripts\install.ps1'
     $p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $installer)) -NoNewWindow -Wait -PassThru
     if ($p.ExitCode -eq 0) {
         Write-Host ''
         Write-Host "Your settings file: $(Join-Path $InstallDir 'config\hud.config.psd1')" -ForegroundColor Cyan
-        Write-Host "Quick switcher:     $(Join-Path $InstallDir 'switch-hud.bat')" -ForegroundColor Cyan
+        Write-Host "Quick switcher:     $(Join-Path $InstallDir 'scripts\switch-hud.bat')" -ForegroundColor Cyan
     } else {
         Write-Host "[X] The installer reported a problem (exit code $($p.ExitCode))." -ForegroundColor Red
     }

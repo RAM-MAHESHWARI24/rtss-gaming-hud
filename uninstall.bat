@@ -7,7 +7,7 @@ setlocal
 cd /d "%~dp0"
 choice /C YN /M "Remove the Modern HUD and restore your previous RTSS settings"
 if errorlevel 2 exit /b 0
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0uninstall.ps1" %*
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\uninstall.ps1" %*
 set "code=%ERRORLEVEL%"
 echo.
 pause

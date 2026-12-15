@@ -63,7 +63,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
-Import-Module (Join-Path $PSScriptRoot 'lib\ModernHud.psm1') -Force -DisableNameChecking
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $RepoRoot 'lib\ModernHud.psm1') -Force -DisableNameChecking
 
 $Prefix = Get-HudFilePrefix
 
@@ -94,7 +95,7 @@ try {
     Write-Host ''
 
     #region ------------------------------------------------------------ 1. Find RTSS
-    $rtss = Find-RtssPath -SuggestedPath $RtssPath -RepoRoot $PSScriptRoot
+    $rtss = Find-RtssPath -SuggestedPath $RtssPath -RepoRoot $RepoRoot
     if (-not $rtss) {
         if ($Silent) { throw 'RivaTuner Statistics Server was not found. Pass its folder with -RtssPath.' }
         Write-HudWarn 'RivaTuner Statistics Server was not found automatically.'
@@ -232,7 +233,7 @@ try {
     Get-ChildItem -LiteralPath $build.OutputDir | Copy-Item -Destination $overlayDir -Recurse -Force
     $watcherDst = Join-Path $pageDir 'Watch-Resolution.ps1'
     if ($build.AutoScale) {
-        $watcherSrc = Join-Path $PSScriptRoot 'tools\Watch-Resolution.ps1'
+        $watcherSrc = Join-Path $RepoRoot 'tools\Watch-Resolution.ps1'
         if (Test-Path -LiteralPath $watcherSrc) {
             Copy-Item -LiteralPath $watcherSrc -Destination $watcherDst -Force
         }
@@ -347,7 +348,7 @@ try {
     Write-Host ''
     Write-Host ('  Cycle: ' + (($build.Cycle | ForEach-Object { $styleNames[$_] }) -join ' > ')) -ForegroundColor DarkGray
     Write-Host '  Personalise: edit config\hud.config.psd1, then run install.bat again,' -ForegroundColor DarkGray
-    Write-Host '  or use switch-hud.bat. Undo everything: uninstall.bat' -ForegroundColor DarkGray
+    Write-Host '  or use scripts\switch-hud.bat. Undo everything: uninstall.bat' -ForegroundColor DarkGray
     Write-Host '------------------------------------------------------------------' -ForegroundColor Cyan
     #endregion
 

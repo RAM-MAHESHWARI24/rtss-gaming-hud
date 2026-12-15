@@ -8,7 +8,7 @@ rem  Extra options are passed through, e.g.:  install.bat -FpsLimit 141
 rem ======================================================================
 setlocal
 cd /d "%~dp0"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" %*
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\install.ps1" %*
 set "code=%ERRORLEVEL%"
 echo.
 pause

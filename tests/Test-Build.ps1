@@ -53,7 +53,7 @@ $work = Join-Path ([System.IO.Path]::GetTempPath()) ('modernhud-test-' + [guid]:
 function New-Sandbox([string]$Name) {
     $dir = Join-Path $work $Name
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
-    foreach ($item in 'build.ps1', 'lib', 'styles', 'themes', 'config') {
+    foreach ($item in 'scripts', 'lib', 'styles', 'themes', 'config') {
         Copy-Item -LiteralPath (Join-Path $repo $item) -Destination $dir -Recurse -Force
     }
     $local = Join-Path $dir 'config\hud.config.local.psd1'
@@ -66,7 +66,7 @@ function New-Sandbox([string]$Name) {
 function Invoke-SandboxBuild([string]$Sandbox, [string]$ConfigText = '') {
     if ($ConfigText) { Set-Content -LiteralPath (Join-Path $Sandbox 'config\hud.config.psd1') -Value $ConfigText -Encoding ASCII }
     $out = Join-Path $Sandbox 'build'
-    $result = & (Join-Path $Sandbox 'build.ps1') -OutputDir $out -NoLocalConfig -ScreenHeight 1080 -Quiet
+    $result = & (Join-Path $Sandbox 'scripts\build.ps1') -OutputDir $out -NoLocalConfig -ScreenHeight 1080 -Quiet
     return $result
 }
 

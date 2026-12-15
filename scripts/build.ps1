@@ -74,9 +74,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
-Import-Module (Join-Path $PSScriptRoot 'lib\ModernHud.psm1') -Force -DisableNameChecking
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $RepoRoot 'lib\ModernHud.psm1') -Force -DisableNameChecking
 
-if (-not $OutputDir) { $OutputDir = Join-Path $PSScriptRoot 'build' }
+if (-not $OutputDir) { $OutputDir = Join-Path $RepoRoot 'build' }
 
 $Prefix    = Get-HudFilePrefix          # "ModernHUD" - every deployed file starts with this
 $PageDir   = $Prefix                    # sub-folder of Plugins\Client\Overlays for page files
@@ -115,11 +116,11 @@ function Get-Setting([hashtable]$Table, [string]$Key, $Default) {
 
 #region ---------------------------------------------------------------- 1. Load settings, themes, styles
 
-$config = Import-HudConfig -RepoRoot $PSScriptRoot -ConfigPath $ConfigPath -NoLocal:$NoLocalConfig
-$themes = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'themes\themes.psd1')
+$config = Import-HudConfig -RepoRoot $RepoRoot -ConfigPath $ConfigPath -NoLocal:$NoLocalConfig
+$themes = Import-PowerShellDataFile -LiteralPath (Join-Path $RepoRoot 'themes\themes.psd1')
 
 $styles = [ordered]@{}
-foreach ($file in (Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'styles') -Filter '*.psd1' | Sort-Object Name)) {
+foreach ($file in (Get-ChildItem -LiteralPath (Join-Path $RepoRoot 'styles') -Filter '*.psd1' | Sort-Object Name)) {
     $s = Import-PowerShellDataFile -LiteralPath $file.FullName
     $where = "styles\$($file.Name)"
     foreach ($req in 'Id', 'Name', 'Rows') {

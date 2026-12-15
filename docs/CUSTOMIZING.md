@@ -17,17 +17,17 @@ This guide is for changing what the HUD shows, making your own style or theme, a
 
 ```
 config\hud.config.psd1     your settings (theme, font, favourites, hotkeys...)
-config\hud.config.local.psd1   quick changes saved by switch-hud.bat (optional)
+config\hud.config.local.psd1   quick changes saved by scripts\switch-hud.bat (optional)
 styles\NN-name.psd1        one file per HUD style: position, size, rows of tokens
 themes\themes.psd1         colour palettes
         |
-        |  build.ps1   (run for you by install.bat and switch-hud.bat)
+        |  scripts\build.ps1   (run for you by install.bat and scripts\switch-hud.bat)
         v
 build\ModernHUD-Fav1..3.ovl    the overlays the hotkeys load
 build\ModernHUD-<style>.ovl    one stand-alone overlay per style
 build\ModernHUD\*.txt          page files the Fav overlays read text from
         |
-        |  install.ps1
+        |  scripts\install.ps1
         v
 RTSS\Plugins\Client\Overlays\  + hotkeys in HotkeyHandler.cfg
 ```
@@ -190,5 +190,5 @@ The `.ovl`, `.cfg` and page files are Windows-1252 text. The build stops with a 
 
 - Keep every `.ps1`, `.psm1`, `.psd1` and `.bat` file plain ASCII. Windows PowerShell 5.1 reads files without a byte-order mark as ANSI, so other characters get garbled. Build the degree sign with `[char]0xB0`.
 - Shared helpers (finding RTSS, INI editing, hotkey parsing) live in `lib\ModernHud.psm1`. Each function has comment-based help: `Get-Help Set-IniValues -Full` after `Import-Module .\lib\ModernHud.psm1`.
-- Every script has help too: `Get-Help .\install.ps1 -Full`.
+- Every script has help too: `Get-Help .\scripts\install.ps1 -Full`.
 - `tools\Capture-Screenshots.ps1` is the end-to-end test. It starts RTSS's Desktop Overlay Host full screen, presses every hotkey, checks that each style appears in the right place, hides and shows, and saves a cropped screenshot of each style to `docs\screenshots`. Add `-Install` to install the current build first. It needs admin rights once (the overlay host runs elevated) and takes about a minute, during which you shouldn't touch the mouse or keyboard.

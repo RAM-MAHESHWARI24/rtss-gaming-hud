@@ -284,7 +284,7 @@ if (-not $rtss) { throw 'RTSS was not found.' }
 if ($Install) {
     Write-HudStep 'Installing the current build first...'
     $global:LASTEXITCODE = 0
-    & (Join-Path $repo 'install.ps1') -RtssPath $rtss -Silent
+    & (Join-Path $repo 'scripts\install.ps1') -RtssPath $rtss -Silent
     if ($LASTEXITCODE -ne 0) { throw "install.ps1 failed (exit code $LASTEXITCODE)." }
     # RTSS has just restarted, which can take several seconds. Wait for it,
     # then give it a moment to load its plugins.
