@@ -141,7 +141,9 @@ try {
     $n = $summary.Cycle.Count
     Assert ($summary.Decks.Count -eq 3) 'three favourite decks'
     Assert ($summary.Standalone.Count -eq (Get-ChildItem (Join-Path $sb 'styles') -Filter '*.psd1').Count) 'one stand-alone overlay per style file'
-    Assert ($summary.FontHeight -eq -22) 'FontSize Auto at 1080p -> -22'
+    Assert ($summary.AutoScale -eq $true) 'AutoScale is enabled by default'
+    Assert ($summary.FontHeight -eq -40) 'AutoScale master FontHeight is -40 (4K ceiling)'
+    Assert ($summary.InitialTier -eq '1080p') 'AutoScale at 1080p starts on 1080p tier'
     Assert ($summary.TargetFps -eq 60) 'TargetFps Auto without RTSS -> 60'
 
     foreach ($ovl in Get-ChildItem -LiteralPath $out -Filter '*.ovl') {
@@ -306,6 +308,52 @@ try {
     $box = New-Sandbox 'brace'
     Set-Content -LiteralPath (Join-Path $box 'styles\99-brace.psd1') -Encoding ASCII -Value "@{ Id = 'brace'; Name = 'Brace'; Rows = @('{FPS} {oops') }"
     Assert-Throws { Invoke-SandboxBuild $box } "'\{' or '\}'" 'rejects a stray brace'
+
+    # =====================================================================
+    Section 'AutoScale tiers and watcher'
+    $tiersRoot = Join-Path $out 'ModernHUD\tiers'
+    foreach ($tierName in '720p', '1080p', '1200p', '1440p', '2160p') {
+        $tDir = Join-Path $tiersRoot $tierName
+        Assert (Test-Path -LiteralPath $tDir) "tier folder $tierName exists"
+        $tFiles = @(Get-ChildItem -LiteralPath $tDir -Filter '*.txt' -File)
+        Assert ($tFiles.Count -gt 0) "tier $tierName has page files"
+        foreach ($tf in $tFiles) {
+            $txt = [System.IO.File]::ReadAllText($tf.FullName, $cp1252)
+            $tiny = @([regex]::Matches($txt, '<S=-?(\d+)>') | Where-Object { [int]$_.Groups[1].Value -lt 20 })
+            Assert ($tiny.Count -eq 0) "tier $tierName $($tf.Name) : no text sizes below 20%"
+        }
+    }
+    # Glass panel pixel dimensions should scale up from 1080p to 2160p.
+    $panel1080 = ([System.IO.File]::ReadAllLines((Join-Path $tiersRoot '1080p\fav1-04-panel.txt'), $cp1252) | Where-Object { $_ }) | Select-Object -First 1
+    $panel2160 = ([System.IO.File]::ReadAllLines((Join-Path $tiersRoot '2160p\fav1-04-panel.txt'), $cp1252) | Where-Object { $_ }) | Select-Object -First 1
+    $m1080 = [regex]::Match($panel1080, '^<B=(\d+),(\d+),R(\d+)>$')
+    $m2160 = [regex]::Match($panel2160, '^<B=(\d+),(\d+),R(\d+)>$')
+    Assert ($m1080.Success -and $m2160.Success) 'AutoScale glass panels use pixel-sized <B=w,h,Rr> tags'
+    if ($m1080.Success -and $m2160.Success) {
+        Assert ([int]$m2160.Groups[1].Value -gt [int]$m1080.Groups[1].Value) '4K glass panel is wider than 1080p panel'
+        Assert ([int]$m2160.Groups[2].Value -gt [int]$m1080.Groups[2].Value) '4K glass panel is taller than 1080p panel'
+    }
+    # Watcher swaps active page files when resolution changes.
+    $watcher = Join-Path $repo 'tools\Watch-Resolution.ps1'
+    $activeDir = Join-Path $out 'ModernHUD'
+    & $watcher -PageDir $activeDir -Once -TestHeight 2160
+    Assert (([System.IO.File]::ReadAllText((Join-Path $tiersRoot 'active-tier.txt')).Trim()) -eq '2160p') 'watcher switches to 2160p for 4K game'
+    $active4k = [System.IO.File]::ReadAllText((Join-Path $activeDir 'fav1-01-text.txt'), $cp1252)
+    $tier4k   = [System.IO.File]::ReadAllText((Join-Path $tiersRoot '2160p\fav1-01-text.txt'), $cp1252)
+    Assert ($active4k -ceq $tier4k) 'active page file matches 2160p tier'
+    & $watcher -PageDir $activeDir -Once -TestHeight 1080
+    Assert (([System.IO.File]::ReadAllText((Join-Path $tiersRoot 'active-tier.txt')).Trim()) -eq '1080p') 'watcher switches to 1080p for 1080p game'
+    $active1080 = [System.IO.File]::ReadAllText((Join-Path $activeDir 'fav1-01-text.txt'), $cp1252)
+    $tier1080   = [System.IO.File]::ReadAllText((Join-Path $tiersRoot '1080p\fav1-01-text.txt'), $cp1252)
+    Assert ($active1080 -ceq $tier1080) 'active page file matches 1080p tier'
+
+    # AutoScale = $false keeps the fixed single-size build.
+    $fixedBox = New-Sandbox 'fixed-scale'
+    $fixedCfg = (Get-Content -LiteralPath (Join-Path $repo 'config\hud.config.psd1') -Raw).Replace('AutoScale = $true', 'AutoScale = $false')
+    $fixedSummary = Invoke-SandboxBuild $fixedBox $fixedCfg
+    Assert ($fixedSummary.AutoScale -eq $false) 'AutoScale = $false disables dynamic tiers'
+    Assert ($fixedSummary.FontHeight -eq -22) 'AutoScale = $false at 1080p -> FontHeight -22'
+    Assert (-not (Test-Path -LiteralPath (Join-Path $fixedSummary.OutputDir 'ModernHUD\tiers'))) 'AutoScale = $false creates no tiers folder'
 
     # =====================================================================
     Section 'Every theme builds'

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.0 (2026-12)
+
+### Added
+- Automatic per-game resolution scaling (`AutoScale = $true` in `config\hud.config.psd1`): `build.ps1` now generates five resolution tiers (`720p`, `1080p`, `1200p`, `1440p`, `2160p`) with matching text and glass-panel sizes.
+- `tools\Watch-Resolution.ps1`: lightweight, DPI-aware background watcher that detects the active game's resolution (via `RTSSSharedMemoryV2`, display mode and window client rect) and swaps the HUD scale live without restarting RTSS or losing your active style.
+- `install.ps1` deploys the watcher, grants non-admin write access to the `ModernHUD` page folder, registers a hidden logon scheduled task (`ModernHUD-ResolutionWatcher`), and starts it automatically. `uninstall.ps1` stops and removes it cleanly.
+- AutoScale and watcher coverage in `tests\Test-Build.ps1`.
+
 ## 2.1.0 (2026-12)
 
 ### Added

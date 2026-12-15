@@ -222,12 +222,22 @@ try {
     #endregion
 
     #region ------------------------------------------------------------ 7. Copy the new overlays
+    # Stop any running AutoScale watcher before replacing the page files.
+    Stop-HudWatcher
     # Remove what a previous install of this suite deployed, then copy the
     # fresh build. Only files starting with "ModernHUD" are touched.
     Get-ChildItem -LiteralPath $overlayDir -Filter "$Prefix-*.ovl" -File | Remove-Item -Force
     $pageDir = Join-Path $overlayDir $build.PageDir
     if (Test-Path -LiteralPath $pageDir) { Remove-Item -LiteralPath $pageDir -Recurse -Force }
     Get-ChildItem -LiteralPath $build.OutputDir | Copy-Item -Destination $overlayDir -Recurse -Force
+    $watcherDst = Join-Path $pageDir 'Watch-Resolution.ps1'
+    if ($build.AutoScale) {
+        $watcherSrc = Join-Path $PSScriptRoot 'tools\Watch-Resolution.ps1'
+        if (Test-Path -LiteralPath $watcherSrc) {
+            Copy-Item -LiteralPath $watcherSrc -Destination $watcherDst -Force
+        }
+        Grant-HudPageDirAccess -Path $pageDir
+    }
     $count = (Get-ChildItem -LiteralPath $build.OutputDir -Recurse -File).Count
     Write-HudOk "Copied $count files to Plugins\Client\Overlays"
     #endregion
@@ -298,12 +308,25 @@ try {
     Write-HudOk 'Hotkeys, start-up overlay and OSD options set'
     #endregion
 
-    #region ------------------------------------------------------------ 9. Start RTSS
+    #region ------------------------------------------------------------ 9. Start RTSS and AutoScale watcher
     if ($NoRestart) {
         Write-HudWarn 'RTSS was not restarted (-NoRestart). Restart it to see the changes.'
     } else {
         Start-Rtss -RtssPath $rtss
         if ($wasRunning) { Write-HudOk 'RTSS restarted' } else { Write-HudOk 'RTSS started' }
+    }
+    if ($build.AutoScale) {
+        if (Register-HudWatcherTask -ScriptPath $watcherDst) {
+            Write-HudOk 'AutoScale watcher registered to start with Windows (720p / 1080p / 1200p / 1440p / 4K)'
+        } else {
+            Write-HudWarn 'Could not register the AutoScale logon task; you can still run Watch-Resolution.ps1 manually.'
+        }
+        if (-not $NoRestart) {
+            Start-HudWatcher -ScriptPath $watcherDst
+            Write-HudOk 'AutoScale watcher started in the background'
+        }
+    } else {
+        Unregister-HudWatcherTask
     }
     #endregion
 

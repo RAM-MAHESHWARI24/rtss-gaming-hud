@@ -13,6 +13,7 @@ Clean, modern **in-game performance overlay** for **RivaTuner Statistics Server 
 **Install in one line** (PowerShell): `irm https://raw.githubusercontent.com/RAM-MAHESHWARI24/rtss-gaming-hud/main/get.ps1 | iex`. More options under [Install](#install). If it helps you, a star makes it easier for other gamers to find.
 
 - **Works on any PC.** Your GPU name, CPU name, VRAM and RAM sizes are read live by RTSS. Nothing is hard-coded to one laptop.
+- **Auto-scales to each game's resolution.** Play one game at 1080p and another at 4K — a tiny background watcher detects the active game's resolution (`720p`, `1080p`, `1200p`, `1440p`, `4K`) and resizes the HUD live without restarting RTSS.
 - **Switch in-game.** Jump to three favourite styles or step through all ten, without leaving the game.
 - **Warning colours.** Temperatures turn amber, then red with a `HOT` badge, at thresholds you choose. FPS changes colour when it drops below your target.
 - **Personalise without touching RTSS.** One commented settings file controls the theme, font, thresholds, favourites and hotkeys.
@@ -94,7 +95,7 @@ All ten styles in the Arctic theme, captured by [`tools/Capture-Screenshots.ps1`
 
 Open **`config\hud.config.psd1`** in Notepad. Every setting has a comment explaining it. You can change:
 
-- the theme, single colours, the font and its size
+- the theme, single colours, the font, its size and automatic resolution scaling (`AutoScale`)
 - the warning temperatures and your target FPS
 - which three styles are your favourites, and which styles <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>4</kbd> steps through
 - all six hotkeys
@@ -143,6 +144,8 @@ To undo **everything** in one go, the HUD and the OBS scene, close OBS and doubl
 **A value is blank.** Not every PC reports every sensor; laptops often have no GPU fan speed, for example. The 1% and 0.1% lows stay blank for the first few seconds of a game.
 
 **Why only the top-left styles have a glass background.** RTSS can keep a gap only from the left and top screen edges. Styles pinned to the centre, right or bottom get their gap from invisible padding in the text, and a background would cover that padding too, so the box would sit off-centre or touch the screen edge. Glass therefore needs `Anchor = 'TopLeft'`; the see-through styles have none.
+
+**The HUD is too big or small in one game.** By default `AutoScale = $true` adjusts the HUD automatically for `720p`, `1080p`, `1200p`, `1440p` and `4K` games within a couple of seconds of switching. If you want one fixed size across all games instead, set `AutoScale = $false` (or a numeric `FontSize`) in `config\hud.config.psd1` and re-run `install.bat`.
 
 **A hotkey does nothing.** Another program may be using the same keys. Pick different ones in `config\hud.config.psd1`.
 

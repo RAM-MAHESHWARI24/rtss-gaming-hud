@@ -192,11 +192,23 @@ if ($cpuNameSetting -ieq 'Auto') { $cpuName = '%CPU%' }
 elseif ($cpuNameSetting -ieq 'AutoShort') { $cpuName = '%CPUShort%' }
 else { $cpuName = $cpuNameSetting }
 
-# --- Font
+# --- Font and AutoScale
 $fontFace = [string](Get-Setting $config 'FontFace' 'Bahnschrift')
 $fontWeight = [int](Get-Setting $config 'FontWeight' 700)
 if ($fontWeight -lt 100 -or $fontWeight -gt 900) { throw "FontWeight must be between 100 and 900 (it is $fontWeight)." }
 $fontSizeSetting = Get-Setting $config 'FontSize' 'Auto'
+$autoScaleSetting = [bool](Get-Setting $config 'AutoScale' $false)
+$autoScale = $autoScaleSetting -and ([string]$fontSizeSetting -ieq 'Auto')
+
+$AutoScaleTiers = @(
+    [pscustomobject]@{ Name = '720p';  MinHeight = 0;    FontHeight = -18 }
+    [pscustomobject]@{ Name = '1080p'; MinHeight = 900;  FontHeight = -22 }
+    [pscustomobject]@{ Name = '1200p'; MinHeight = 1200; FontHeight = -26 }
+    [pscustomobject]@{ Name = '1440p'; MinHeight = 1440; FontHeight = -32 }
+    [pscustomobject]@{ Name = '2160p'; MinHeight = 2160; FontHeight = -40 }
+)
+$initialTierName = ''
+
 if ([string]$fontSizeSetting -ieq 'Auto') {
     $height = $ScreenHeight
     if ($height -le 0) {
@@ -207,11 +219,21 @@ if ([string]$fontSizeSetting -ieq 'Auto') {
         } catch { $height = 0 }
         if (-not $height) { $height = 1080 }
     }
-    if ($height -ge 2160) { $fontHeight = -40 }
-    elseif ($height -ge 1440) { $fontHeight = -32 }
-    elseif ($height -ge 1200) { $fontHeight = -26 }
-    else { $fontHeight = -22 }
-    $fontNote = "Auto for ${height}p"
+    if ($autoScale) {
+        $initialTier = @($AutoScaleTiers | Where-Object { $height -ge $_.MinHeight }) | Select-Object -Last 1
+        if (-not $initialTier) { $initialTier = $AutoScaleTiers[0] }
+        $initialTierName = $initialTier.Name
+        # Master .ovl uses the 4K ceiling (-40) so every tier shrinks cleanly
+        # via <S=...> tags in the page files without restarting RTSS.
+        $fontHeight = -40
+        $fontNote = "AutoScale, starts at $initialTierName"
+    } else {
+        if ($height -ge 2160) { $fontHeight = -40 }
+        elseif ($height -ge 1440) { $fontHeight = -32 }
+        elseif ($height -ge 1200) { $fontHeight = -26 }
+        else { $fontHeight = -22 }
+        $fontNote = "Auto for ${height}p"
+    }
 } else {
     $fontHeight = - [Math]::Abs([int]$fontSizeSetting)
     if ($fontHeight -gt -8 -or $fontHeight -lt -120) { throw "FontSize must be 'Auto' or a number between -8 and -120 (it is $fontSizeSetting)." }
@@ -746,99 +768,152 @@ function Format-Columns([string[]]$Rows, [double]$Scale) {
 
 #region ---------------------------------------------------------------- 6. Render every style
 
-# How RTSS places a layer (measured on screen): it pins the layer to its
-# anchor, then moves the text by the layer's LEFT and TOP margins. So for a
-# top or left edge the margin is a gap, as expected, but for a right or
-# bottom edge it pushes the text off the screen. The build therefore only
-# uses the left/top margins, and makes the gap at the right edge with
-# invisible padding at the end of each row instead.
-$rendered = [ordered]@{}
-foreach ($id in $styles.Keys) {
-    $s = $styles[$id]
-    $scale = $s.Size / 100.0
-    $rows = @()
-    for ($i = 0; $i -lt $s.Rows.Count; $i++) {
-        $rows += Expand-StyleRow -Row ([string]$s.Rows[$i]) -Where "styles\$($s.File) row $($i + 1)"
-    }
-    # Columns first: a column cell that holds a HOT badge becomes one
-    # fixed-width field, which is exact. Badges elsewhere then get their
-    # invisible stand-in.
-    $cols = Format-Columns $rows $scale
-    $rows = @(foreach ($r in $cols.Rows) { Add-ConditionalPad $r $scale })
+function Scale-RowSizes([string]$Row, [double]$Multiplier) {
+    # Scales every <S=n> tag inside a row by $Multiplier (used by AutoScale
+    # tiers). Keeps the sign and clamps magnitude to >= 20 so RTSS never hits
+    # its small-size field-placement bug.
+    if ([Math]::Abs($Multiplier - 1.0) -lt 0.0001) { return $Row }
+    return [regex]::Replace($Row, '<S=(-?\d+)>', {
+        param($m)
+        $n = [int]$m.Groups[1].Value
+        $mag = [int][Math]::Max(20, [Math]::Round([Math]::Abs($n) * $Multiplier))
+        if ($n -lt 0) { return "<S=-$mag>" }
+        return "<S=$mag>"
+    })
+}
 
-    $sizes = @(foreach ($r in $rows) { , (Measure-HudText $r $scale) })
-    $contentW = ($sizes | ForEach-Object { $_[0] } | Measure-Object -Maximum).Maximum
-    $contentH = ($sizes | ForEach-Object { $_[1] } | Measure-Object -Sum).Sum
+function Render-AllStyles([double]$TierMultiplier, [bool]$DynamicScale) {
+    # How RTSS places a layer (measured on screen): it pins the layer to its
+    # anchor, then moves the text by the layer's LEFT and TOP margins. So for a
+    # top or left edge the margin is a gap, as expected, but for a right or
+    # bottom edge it pushes the text off the screen. The build therefore only
+    # uses the left/top margins, and makes the gap at the right edge with
+    # invisible padding at the end of each row instead.
+    $result = [ordered]@{}
+    foreach ($id in $styles.Keys) {
+        $s = $styles[$id]
+        $effPct = [int][Math]::Max(20, [Math]::Round($s.Size * $TierMultiplier))
+        $scale = $effPct / 100.0
+        $rows = @()
+        for ($i = 0; $i -lt $s.Rows.Count; $i++) {
+            $expanded = Expand-StyleRow -Row ([string]$s.Rows[$i]) -Where "styles\$($s.File) row $($i + 1)"
+            if ($DynamicScale) { $expanded = Scale-RowSizes $expanded $TierMultiplier }
+            $rows += $expanded
+        }
+        # Columns first: a column cell that holds a HOT badge becomes one
+        # fixed-width field, which is exact. Badges elsewhere then get their
+        # invisible stand-in.
+        $cols = Format-Columns $rows $scale
+        $rows = @(foreach ($r in $cols.Rows) { Add-ConditionalPad $r $scale })
 
-    $right  = $s.Anchor -like '*Right'
-    $center = $s.Anchor -in 'TopCenter', 'Center', 'BottomCenter'
-    if (-not $s.Glass) {
-        # RTSS starts every row at the left of the layer. For a style pinned
-        # to the right (or centre) pad the shorter rows so they end (or are
-        # centred) where the longest one does. Not for column styles: that
-        # would undo the columns.
-        if (-not $cols.Columns -and ($right -or $center)) {
-            for ($i = 0; $i -lt $rows.Count; $i++) {
-                $pad = $contentW - $sizes[$i][0]
-                if ($center) { $pad = $pad / 2 }
-                $rows[$i] = (Format-Pad $pad $scale) + $rows[$i]
+        $sizes = @(foreach ($r in $rows) { , (Measure-HudText $r $scale) })
+        $contentW = ($sizes | ForEach-Object { $_[0] } | Measure-Object -Maximum).Maximum
+        $contentH = ($sizes | ForEach-Object { $_[1] } | Measure-Object -Sum).Sum
+
+        $right  = $s.Anchor -like '*Right'
+        $center = $s.Anchor -in 'TopCenter', 'Center', 'BottomCenter'
+        if (-not $s.Glass) {
+            # RTSS starts every row at the left of the layer. For a style pinned
+            # to the right (or centre) pad the shorter rows so they end (or are
+            # centred) where the longest one does. Not for column styles: that
+            # would undo the columns.
+            if (-not $cols.Columns -and ($right -or $center)) {
+                for ($i = 0; $i -lt $rows.Count; $i++) {
+                    $pad = $contentW - $sizes[$i][0]
+                    if ($center) { $pad = $pad / 2 }
+                    $rows[$i] = (Format-Pad $pad $scale) + $rows[$i]
+                }
+            }
+            $edgeMargin = if ($DynamicScale) { [Math]::Max(2, [int][Math]::Round($s.Margin * $TierMultiplier)) } else { $s.Margin }
+            if ($right -and $edgeMargin -gt 0) {
+                $gap = Format-Pad $edgeMargin $scale
+                for ($i = 0; $i -lt $rows.Count; $i++) { $rows[$i] += $gap }
+            }
+            if ($s.Anchor -like 'Bottom*' -and $edgeMargin -gt 0) {
+                # The gap at the bottom edge: one more row holding just a space,
+                # in a size whose line is about Margin pixels tall (>= 20%).
+                $k = [int][Math]::Max(20, [Math]::Round(100.0 * $edgeMargin / $linePx))
+                $rows += "<S=$k> "
+                $contentH += $linePx * $k / 100.0
             }
         }
-        if ($right -and $s.Margin -gt 0) {
-            $gap = Format-Pad $s.Margin $scale
-            for ($i = 0; $i -lt $rows.Count; $i++) { $rows[$i] += $gap }
-        }
-        if ($s.Anchor -like 'Bottom*' -and $s.Margin -gt 0) {
-            # The gap at the bottom edge: one more row holding just a space,
-            # in a size whose line is about Margin pixels tall.
-            $k = [int][Math]::Max(5, [Math]::Round(100.0 * $s.Margin / $linePx))
-            $rows += "<S=$k> "
-            $contentH += $linePx * $k / 100.0
-        }
-    }
 
-    # Rows are joined with a literal \n; RTSS turns it into a line break.
-    $text = $rows -join '\n'
-    if ($s.Size -ne 100) {
-        # The layer's Size wraps this text as <S=85>...<S>. Inside it, every
-        # <S> reset (after a small unit such as "W") would jump back to 100%.
-        # <D>...<D> makes the layer's own size the default for that block,
-        # the same trick RTSS uses for its text tables.
-        $text = "<D>$text<D>"
-    }
-    if ($text.Length -gt $MaxText) {
-        throw "styles\$($s.File) is too long for RTSS ($($text.Length) characters after expansion, maximum $MaxText). Remove a few tokens."
-    }
+        # Rows are joined with a literal \n; RTSS turns it into a line break.
+        $text = $rows -join '\n'
+        if ($DynamicScale) {
+            # In AutoScale mode the .ovl layer keeps Size=100 and each tier's
+            # page file sets its own size via <S=effPct><D>...<D><S>.
+            if ($effPct -ne 100) { $text = "<S=$effPct><D>$text<D><S>" }
+        } elseif ($s.Size -ne 100) {
+            # The layer's Size wraps this text as <S=85>...<S>. Inside it, every
+            # <S> reset (after a small unit such as "W") would jump back to 100%.
+            # <D>...<D> makes the layer's own size the default for that block,
+            # the same trick RTSS uses for its text tables.
+            $text = "<D>$text<D>"
+        }
+        if ($text.Length -gt $MaxText) {
+            throw "styles\$($s.File) is too long for RTSS ($($text.Length) characters after expansion, maximum $MaxText). Remove a few tokens."
+        }
 
-    $r = [ordered]@{ Style = $s; Text = $text; Sticky = $Anchors[$s.Anchor]; ContentW = $contentW; ContentH = $contentH }
-    if ($s.Glass) {
-        # The panel's box is measured in whole symbols and lines; the panel
-        # layer's right/bottom margins trim the fill to the exact size.
-        # Text has empty space above capitals and below the baseline built
-        # in, so the top/bottom padding is reduced by that much to look even.
-        $padY = [Math]::Max(0, $s.Padding - [int][Math]::Round(($linePx - $basePx) * $scale))
-        $fillW = $contentW + 2 * $s.Padding
-        $fillH = $contentH + 2 * $padY
-        if ($s.Width -gt 0) { $boxW = $s.Width; $fillW = $boxW * $symPx - 2 * $s.Margin }
-        else { $boxW = [int][Math]::Ceiling(($s.Margin + $fillW) / $symPx) }
-        if ($s.Height -gt 0) { $boxH = $s.Height; $fillH = $boxH * $linePx - 2 * $s.Margin }
-        else { $boxH = [int][Math]::Ceiling(($s.Margin + $fillH) / $linePx) }
-        $r.ExtentX = - $boxW
-        $r.ExtentY = - $boxH
-        $r.PanelMargins = @($s.Margin, $s.Margin,
-            [Math]::Max(0, [int][Math]::Floor($boxW * $symPx - $s.Margin - $fillW)),
-            [Math]::Max(0, [int][Math]::Floor($boxH * $linePx - $s.Margin - $fillH)))
-        $r.TextMargins = @(($s.Margin + $s.Padding), ($s.Margin + $padY), 0, 0)
-    } else {
-        # See-through styles need no box: RTSS sizes the layer to its text.
-        $r.ExtentX = 0
-        $r.ExtentY = 0
-        $ml = 0; $mt = 0
-        if ($s.Anchor -like '*Left') { $ml = $s.Margin }
-        if ($s.Anchor -like 'Top*') { $mt = $s.Margin }
-        $r.TextMargins = @($ml, $mt, 0, 0)
+        $r = [ordered]@{ Style = $s; Text = $text; BgTag = '<B=0,0,R10>'; Sticky = $Anchors[$s.Anchor]; ContentW = $contentW; ContentH = $contentH; LayerSize = $(if ($DynamicScale) { 100 } else { $s.Size }) }
+        if ($s.Glass) {
+            if ($DynamicScale) {
+                # Dynamic glass panel: ExtentX/Y stay 0 in the .ovl and each
+                # tier draws an exact pixel-sized rounded box <B=w,h,Rrad> from
+                # its panel page file, so the box resizes cleanly with the text.
+                $textPadY = [Math]::Max(0, $s.Padding - [int][Math]::Round(($linePx - $basePx) * 0.7))
+                $fillW = [int][Math]::Ceiling($contentW + 2 * $s.Padding)
+                $fillH = [int][Math]::Ceiling($contentH + 2 * $textPadY)
+                if ($s.Width -gt 0)  { $fillW = [int][Math]::Ceiling($s.Width * $symPx * $TierMultiplier) }
+                if ($s.Height -gt 0) { $fillH = [int][Math]::Ceiling($s.Height * $linePx * $TierMultiplier) }
+                $rad = [int][Math]::Max(6, [Math]::Round(10 * $TierMultiplier))
+                $r.BgTag = "<B=$fillW,$fillH,R$rad>"
+                $r.ExtentX = 0
+                $r.ExtentY = 0
+                $r.PanelMargins = @($s.Margin, $s.Margin, 0, 0)
+                $r.TextMargins = @(($s.Margin + $s.Padding), ($s.Margin + $textPadY), 0, 0)
+            } else {
+                # The panel's box is measured in whole symbols and lines; the panel
+                # layer's right/bottom margins trim the fill to the exact size.
+                # Text has empty space above capitals and below the baseline built
+                # in, so the top/bottom padding is reduced by that much to look even.
+                $padY = [Math]::Max(0, $s.Padding - [int][Math]::Round(($linePx - $basePx) * $scale))
+                $fillW = $contentW + 2 * $s.Padding
+                $fillH = $contentH + 2 * $padY
+                if ($s.Width -gt 0) { $boxW = $s.Width; $fillW = $boxW * $symPx - 2 * $s.Margin }
+                else { $boxW = [int][Math]::Ceiling(($s.Margin + $fillW) / $symPx) }
+                if ($s.Height -gt 0) { $boxH = $s.Height; $fillH = $boxH * $linePx - 2 * $s.Margin }
+                else { $boxH = [int][Math]::Ceiling(($s.Margin + $fillH) / $linePx) }
+                $r.ExtentX = - $boxW
+                $r.ExtentY = - $boxH
+                $r.PanelMargins = @($s.Margin, $s.Margin,
+                    [Math]::Max(0, [int][Math]::Floor($boxW * $symPx - $s.Margin - $fillW)),
+                    [Math]::Max(0, [int][Math]::Floor($boxH * $linePx - $s.Margin - $fillH)))
+                $r.TextMargins = @(($s.Margin + $s.Padding), ($s.Margin + $padY), 0, 0)
+            }
+        } else {
+            # See-through styles need no box: RTSS sizes the layer to its text.
+            $r.ExtentX = 0
+            $r.ExtentY = 0
+            $ml = 0; $mt = 0
+            if ($s.Anchor -like '*Left') { $ml = $s.Margin }
+            if ($s.Anchor -like 'Top*') { $mt = $s.Margin }
+            $r.TextMargins = @($ml, $mt, 0, 0)
+        }
+        $result[$id] = [pscustomobject]$r
     }
-    $rendered[$id] = [pscustomobject]$r
+    return $result
+}
+
+$renderedByTier = [ordered]@{}
+if ($autoScale) {
+    foreach ($tier in $AutoScaleTiers) {
+        $mult = [Math]::Abs($tier.FontHeight) / [double]$basePx
+        $renderedByTier[$tier.Name] = Render-AllStyles -TierMultiplier $mult -DynamicScale $true
+    }
+    $rendered = $renderedByTier[$initialTierName]
+} else {
+    $rendered = Render-AllStyles -TierMultiplier 1.0 -DynamicScale $false
 }
 
 #endregion
@@ -882,7 +957,7 @@ function New-LayerSet([object]$R, [string]$BgText, [string]$FgText) {
     $layers += [ordered]@{
         Name = $s.Name; Text = $FgText
         PositionSticky = $R.Sticky; ExtentX = $R.ExtentX; ExtentY = $R.ExtentY; ExtentOrigin = 0
-        Size = $s.Size
+        Size = $R.LayerSize
         MarginLeft = $m[0]; MarginTop = $m[1]; MarginRight = $m[2]; MarginBottom = $m[3]
     }
     return , $layers
@@ -961,7 +1036,7 @@ $standalone = @()
 # 8a. One stand-alone overlay per style (all styles, not just the Cycle).
 foreach ($id in $rendered.Keys) {
     $r = $rendered[$id]
-    $layers = New-LayerSet -R $r -BgText '<B=0,0,R10>' -FgText $r.Text
+    $layers = New-LayerSet -R $r -BgText $r.BgTag -FgText $r.Text
     $sources = @(Get-UsedSources @($r.Text))
     $file = "$Prefix-$id.ovl"
     Write-Overlay -Path (Join-Path $OutputDir $file) -Title "$Prefix - $($r.Style.Name)" `
@@ -975,22 +1050,44 @@ $n = $cycle.Count
 $allTexts = @($cycle | ForEach-Object { $rendered[$_].Text })
 $deckSources = @(Get-UsedSources $allTexts)
 $decks = @()
+
+function Write-DeckPages([System.Collections.IDictionary]$TierRendered, [string]$DestDir) {
+    for ($k = 0; $k -lt $favourites.Count; $k++) {
+        $deckNo = $k + 1
+        $start = [Array]::IndexOf($cycle, $favourites[$k])
+        for ($j = 0; $j -lt $n; $j++) {
+            $r = $TierRendered[$cycle[$j]]
+            $stem = 'fav{0}-{1:D2}' -f $deckNo, ($j + 1)
+            # Page file line i shows style (start + i) mod n. So line 0 is the
+            # favourite, and every press of Next moves one style further.
+            $fgLines = @(); $bgLines = @()
+            for ($i = 0; $i -lt $n; $i++) {
+                if ((($start + $i) % $n) -eq $j) { $fgLines += $r.Text; $bgLines += $r.BgTag }
+                else { $fgLines += ''; $bgLines += '' }
+            }
+            Write-AnsiLines -Path (Join-Path $DestDir "$stem-text.txt") -Lines $fgLines
+            if ($r.Style.Glass) { Write-AnsiLines -Path (Join-Path $DestDir "$stem-panel.txt") -Lines $bgLines }
+        }
+    }
+}
+
+Write-DeckPages -TierRendered $rendered -DestDir $pageOut
+if ($autoScale) {
+    $tiersRoot = Join-Path $pageOut 'tiers'
+    foreach ($tier in $AutoScaleTiers) {
+        $tierDir = Join-Path $tiersRoot $tier.Name
+        New-Item -ItemType Directory -Path $tierDir -Force | Out-Null
+        Write-DeckPages -TierRendered $renderedByTier[$tier.Name] -DestDir $tierDir
+    }
+    Write-AnsiLines -Path (Join-Path $tiersRoot 'active-tier.txt') -Lines @($initialTierName)
+}
+
 for ($k = 0; $k -lt $favourites.Count; $k++) {
     $deckNo = $k + 1
-    $start = [Array]::IndexOf($cycle, $favourites[$k])
     $layers = @()
     for ($j = 0; $j -lt $n; $j++) {
         $r = $rendered[$cycle[$j]]
         $base = '{0}\fav{1}-{2:D2}' -f $PageDir, $deckNo, ($j + 1)
-        # Page file line i shows style (start + i) mod n. So line 0 is the
-        # favourite, and every press of Next moves one style further.
-        $fgLines = @(); $bgLines = @()
-        for ($i = 0; $i -lt $n; $i++) {
-            if ((($start + $i) % $n) -eq $j) { $fgLines += $r.Text; $bgLines += '<B=0,0,R10>' }
-            else { $fgLines += ''; $bgLines += '' }
-        }
-        Write-AnsiLines -Path (Join-Path $OutputDir "$base-text.txt") -Lines $fgLines
-        if ($r.Style.Glass) { Write-AnsiLines -Path (Join-Path $OutputDir "$base-panel.txt") -Lines $bgLines }
         $layers += New-LayerSet -R $r -BgText "<F=$base-panel.txt>" -FgText "<F=$base-text.txt>"
     }
     $file = "$Prefix-Fav$deckNo.ovl"
@@ -1016,6 +1113,9 @@ if (-not $Quiet) {
     Theme       = $themeMatch
     FontFace    = $fontFace
     FontHeight  = $fontHeight
+    AutoScale   = $autoScale
+    InitialTier = $initialTierName
+    Tiers       = $(if ($autoScale) { @($AutoScaleTiers | ForEach-Object { $_.Name }) } else { @() })
     TargetFps   = $targetFps
     GpuIndex    = $gpuIndex
     Cycle       = $cycle

@@ -118,6 +118,15 @@ The hotkeys live in `RTSS\Plugins\Client\HotkeyHandler.cfg` (`OVM1`...`OVM4`, `O
 
 RTSS reads its plugin settings only when it starts. That's why the installer restarts RTSS.
 
+## How automatic resolution scaling works
+
+RTSS draws overlays in fixed pixels, so a HUD built for 4K looks oversized in a 1080p game. When `AutoScale = $true` and `FontSize = 'Auto'` in `config\hud.config.psd1`:
+
+- `build.ps1` sets the master `.ovl` font to `-40` (4K) and builds five pre-scaled page-file sets under `ModernHUD\tiers\` (`720p`, `1080p`, `1200p`, `1440p`, `2160p`), scaling both the text (`<S=...>`) and glass panels (`<B=w,h,Rr>`).
+- `install.ps1` copies `tools\Watch-Resolution.ps1` into `RTSS\Plugins\Client\Overlays\ModernHUD\`, registers it as a hidden logon scheduled task (`ModernHUD-ResolutionWatcher`), and starts it in the background.
+- While RTSS is running, the watcher checks the foreground game's actual physical resolution (using `RTSSSharedMemoryV2`, `EnumDisplaySettings` for exclusive fullscreen, and `GetClientRect` for windowed/borderless) and copies the matching tier's page files into `ModernHUD\`. RTSS re-reads `<F=...>` files on its next refresh cycle (~500 ms), so the HUD resizes live without restarting RTSS or resetting your active style.
+- To disable it and use a single fixed size, set `AutoScale = $false` (or a numeric `FontSize`) in `config\hud.config.psd1` and run `install.bat`. `uninstall.bat` stops and removes the watcher and its scheduled task.
+
 ## RTSS hypertext reference
 
 Rows can contain raw RTSS hypertext alongside tokens. These are the tags the suite uses, as RTSS 7.3 implements them:
@@ -159,7 +168,7 @@ The `.ovl`, `.cfg` and page files are Windows-1252 text. The build stops with a 
 
 **Text sticks out of a glass panel.** A value is longer than the build's typical sample (for example a very long GPU name you typed yourself). Shorten `GpuName` / `CpuName` in the config, or set `Width` (in symbols) in the style file.
 
-**The text is too big or small.** Change `FontSize` in the config (e.g. `-26`), or `Size` in a single style.
+**The text is too big or small.** With `AutoScale = $true` (the default), the HUD adjusts automatically for `720p`, `1080p`, `1200p`, `1440p` and `4K` games. To override it with a single fixed size, set `AutoScale = $false` and a numeric `FontSize` in the config (e.g. `-26`), or adjust `Size` in a single style.
 
 **Why only the top-left styles have a glass background.** RTSS can keep a gap only from the left and top screen edges. Styles pinned to the centre, right or bottom get their gap from invisible padding in the text, and a background would cover that padding too, so the box would sit off-centre or touch the screen edge. Glass therefore needs `Anchor = 'TopLeft'`; the see-through styles have none.
 

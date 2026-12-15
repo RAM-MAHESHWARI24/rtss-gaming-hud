@@ -88,7 +88,9 @@ try {
         Write-HudWarn 'No install record found. The HUD files will be removed, but RTSS settings cannot be put back automatically.'
     }
 
-    # 3. Close RTSS.
+    # 3. Stop the AutoScale watcher (if running) and close RTSS.
+    Stop-HudWatcher
+    Unregister-HudWatcherTask
     $wasRunning = $false
     if (-not $NoRestart) { $wasRunning = Stop-Rtss }
 

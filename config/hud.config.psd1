@@ -56,6 +56,12 @@
     # bigger than -22. Each style can scale itself up or down from this.
     FontSize = 'Auto'
 
+    # Automatically scale the HUD to match each running game's resolution
+    # (720p, 1080p, 1200p, 1440p, 4K). Uses a tiny background watcher that
+    # detects the active game's resolution and swaps the HUD size live without
+    # restarting RTSS. Only applies when FontSize = 'Auto'.
+    AutoScale = $true
+
     # 400 = regular, 600 = semi-bold, 700 = bold.
     FontWeight = 700
 

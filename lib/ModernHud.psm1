@@ -877,4 +877,90 @@ function Get-HudHardwareInfo {
 
 #endregion
 
+#region ---------------------------------------------------------------- AutoScale resolution watcher
+
+$script:WatcherTaskName = 'ModernHUD-ResolutionWatcher'
+
+function Grant-HudPageDirAccess {
+    <#
+    .SYNOPSIS
+        Grants local users Modify permission on the ModernHUD page-file folder
+        so the background resolution watcher can swap tier files without UAC.
+    #>
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    try {
+        $acl = Get-Acl -LiteralPath $Path
+        $users = New-Object System.Security.Principal.SecurityIdentifier([System.Security.Principal.WellKnownSidType]::BuiltinUsersSid, $null)
+        $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+            $users,
+            [System.Security.AccessControl.FileSystemRights]::Modify,
+            ([System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit),
+            [System.Security.AccessControl.PropagationFlags]::None,
+            [System.Security.AccessControl.AccessControlType]::Allow
+        )
+        $acl.AddAccessRule($rule)
+        Set-Acl -LiteralPath $Path -AclObject $acl
+    } catch { }
+}
+
+function Stop-HudWatcher {
+    <#
+    .SYNOPSIS
+        Signals any running Watch-Resolution.ps1 background process to exit.
+    #>
+    try {
+        $ev = [System.Threading.EventWaitHandle]::OpenExisting('Local\ModernHUD_ResolutionWatcher_Stop')
+        [void]$ev.Set()
+        $ev.Dispose()
+        Start-Sleep -Milliseconds 400
+    } catch { }
+}
+
+function Start-HudWatcher {
+    <#
+    .SYNOPSIS
+        Starts Watch-Resolution.ps1 hidden in the background.
+    #>
+    param([Parameter(Mandatory)][string]$ScriptPath)
+    if (-not (Test-Path -LiteralPath $ScriptPath)) { return }
+    $psExe = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $argStr = "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$ScriptPath`""
+    Start-Process -FilePath $psExe -ArgumentList $argStr -WindowStyle Hidden | Out-Null
+}
+
+function Register-HudWatcherTask {
+    <#
+    .SYNOPSIS
+        Registers a hidden logon Scheduled Task for Watch-Resolution.ps1 so
+        AutoScale starts automatically with Windows (including on battery).
+    #>
+    param([Parameter(Mandatory)][string]$ScriptPath)
+    if (-not (Test-Path -LiteralPath $ScriptPath)) { return $false }
+    try {
+        $psExe = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $argStr = "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$ScriptPath`""
+        $action = New-ScheduledTaskAction -Execute $psExe -Argument $argStr
+        $trigger = New-ScheduledTaskTrigger -AtLogOn
+        $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Days 0) -MultipleInstances IgnoreNew
+        Register-ScheduledTask -TaskName $script:WatcherTaskName -Action $action -Trigger $trigger -Settings $settings -Description 'RTSS Modern HUD automatic resolution scaling watcher' -Force | Out-Null
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+function Unregister-HudWatcherTask {
+    <#
+    .SYNOPSIS
+        Removes the ModernHUD-ResolutionWatcher Scheduled Task if present.
+    #>
+    try {
+        $t = Get-ScheduledTask -TaskName $script:WatcherTaskName -ErrorAction SilentlyContinue
+        if ($t) { Unregister-ScheduledTask -TaskName $script:WatcherTaskName -Confirm:$false -ErrorAction SilentlyContinue }
+    } catch { }
+}
+
+#endregion
+
 Export-ModuleMember -Function *-*
