@@ -140,7 +140,7 @@ Want cleaner mic audio, crisp full-screen webcam zooms in editing, and tuned str
   ![Webcam border styles](obs/borders/preview.png)
 - **Streaming encoder & bitrate tuning**: detects your GPU (`NVENC HEVC/H.264/AV1`, `AMF`, `QSV`, `x264`), streaming service (`YouTube`, `Twitch`, etc.), and `-UploadMbps` (e.g. `obs\setup-obs-stream.bat -UploadMbps 300`), setting optimal bitrate, 2-second keyframes, `Full Resolution` multipass, and `48 kHz` / `160 kbps` AAC audio.
 
-Everything changed is backed up (`*.pre-stream-setup.bak`). Run `obs\setup-obs-stream.bat -Remove` (or `scripts\undo-all.bat`) to revert cleanly.
+Everything changed is backed up (`*.pre-stream-setup.bak`). Run `obs\setup-obs-stream.bat -Remove` (or `scripts\undo-all.bat`) to revert cleanly. See **[docs/OBS-STREAM-AUDIO.md](docs/OBS-STREAM-AUDIO.md)** for the couch/TV mic gate check and Desktop Audio ducking plan before enabling sidechain ducking.
 
 ## Uninstall
 
