@@ -363,6 +363,94 @@ try {
         $r = Invoke-SandboxBuild $box ($baseConfig.Replace("Theme = 'Arctic'", "Theme = '$theme'"))
         Assert ($r.Theme -eq $theme) "theme $theme builds"
     }
+
+    # =====================================================================
+    Section 'OBS stream setup script'
+    $obsCfg = Join-Path $work 'obs-sandbox'
+    $obsProf = Join-Path $obsCfg 'basic\profiles\TestProf'
+    $obsScenes = Join-Path $obsCfg 'basic\scenes'
+    New-Item -ItemType Directory -Path $obsProf, $obsScenes -Force | Out-Null
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText((Join-Path $obsCfg 'user.ini'), "[Basic]`r`nProfileDir=TestProf`r`nSceneCollectionFile=Main.json`r`n", $utf8NoBom)
+    [System.IO.File]::WriteAllText((Join-Path $obsCfg 'global.ini'), "[General]`r`nLastVersion=553648131`r`n", $utf8NoBom)
+    [System.IO.File]::WriteAllText((Join-Path $obsProf 'basic.ini'), "[Output]`r`nMode=Advanced`r`nIPFamily=IPv4+IPv6`r`nNewSocketLoopEnable=false`r`nDynamicBitrate=false`r`n[AdvOut]`r`nEncoder=obs_nvenc_h264_tex`r`nRecFilePath=D:\\Videos`r`nTrack1Bitrate=160`r`nApplyServiceSettings=true`r`n[Video]`r`nBaseCX=2560`r`nBaseCY=1440`r`nOutputCX=2560`r`nOutputCY=1440`r`nFPSCommon=60`r`n[Audio]`r`nSampleRate=44100`r`nChannelSetup=Stereo`r`n", $utf8NoBom)
+    [System.IO.File]::WriteAllText((Join-Path $obsProf 'streamEncoder.json'), '{"bitrate":16000,"preset2":"p5"}', $utf8NoBom)
+    [System.IO.File]::WriteAllText((Join-Path $obsProf 'service.json'), '{"type":"rtmp_common","settings":{"service":"YouTube - RTMPS"}}', $utf8NoBom)
+
+    $sampleScene = @{
+        name = 'Main'
+        AuxAudioDevice1 = @{ name = 'Mic/Aux'; id = 'wasapi_input_capture'; versioned_id = 'wasapi_input_capture'; mixers = 255; enabled = $true; settings = @{} }
+        sources = @(
+            @{ name = 'Webcam'; uuid = 'cam-1'; id = 'dshow_input'; versioned_id = 'dshow_input'; mixers = 255; enabled = $true; settings = @{ video_device_id = 'Cam:1' } },
+            @{ name = 'Circular Cam'; uuid = 'cc-1'; id = 'scene'; versioned_id = 'scene'; enabled = $true; settings = @{ id_counter = 1; items = @(@{ name = 'Webcam'; source_uuid = 'cam-1'; id = 1; visible = $true; pos = @{ x = 0.0; y = 0.0 }; scale = @{ x = 1.0; y = 1.0 }; pos_rel = @{ x = 0.0; y = 0.0 }; scale_rel = @{ x = 1.0; y = 1.0 } }) }; filters = @(@{ name = 'Old Mask'; id = 'mask_filter'; versioned_id = 'mask_filter_v2'; enabled = $true; settings = @{ image_path = 'old.png' } }) },
+            @{ name = 'Main Scene'; uuid = 'ms-1'; id = 'scene'; versioned_id = 'scene'; enabled = $true; settings = @{ id_counter = 1; items = @(@{ name = 'Circular Cam'; source_uuid = 'cc-1'; id = 1; visible = $true; pos = @{ x = 2100.0; y = 0.0 }; scale = @{ x = 0.3; y = 0.25 }; pos_rel = @{ x = 1.1; y = -1.0 }; scale_rel = @{ x = 0.3; y = 0.25 }; crop_left = 100; crop_top = 50; crop_right = 100; crop_bottom = 50 }) } }
+        )
+        scene_order = @(@{ name = 'Main Scene' }, @{ name = 'Circular Cam' })
+        current_scene = 'Main Scene'
+    } | ConvertTo-Json -Depth 20
+    [System.IO.File]::WriteAllText((Join-Path $obsScenes 'Main.json'), $sampleScene, $utf8NoBom)
+
+    $obsScript = Join-Path $repo 'obs\setup-obs-stream.ps1'
+    & $obsScript -ObsConfigDir $obsCfg -UploadMbps 300 -Theme Arctic -SkipPluginInstall -AllowRunningObs -Silent *>$null
+    $afterColl = [System.IO.File]::ReadAllText((Join-Path $obsScenes 'Main.json'), $utf8NoBom) | ConvertFrom-Json
+    Assert ($afterColl.AuxAudioDevice1.filters.Count -eq 4) 'OBS stream setup adds 4 mic filters'
+    Assert ($afterColl.AuxAudioDevice1.filters[1].id -eq 'noise_gate_filter') 'Noise Gate filter added to Mic/Aux'
+    $camSrc = $afterColl.sources | Where-Object { $_.name -eq 'Webcam' } | Select-Object -First 1
+    Assert ($camSrc.filters[0].id -eq 'source_record_filter') 'Source Record filter added at index 0 of webcam'
+    Assert ($camSrc.filters[0].settings.different_audio -eq $true -and $camSrc.filters[0].settings.audio_source -eq 'Mic/Aux') 'Source Record isolates Mic/Aux audio'
+    Assert (Test-Path -LiteralPath (Join-Path $obsCfg 'ModernHUD\CircularMask-2560x1440.png')) 'CircularMask-2560x1440.png generated'
+    Assert (Test-Path -LiteralPath (Join-Path $obsCfg 'ModernHUD\WebcamBorder-2560x1440.png')) 'WebcamBorder-2560x1440.png generated'
+    $mainSc = $afterColl.sources | Where-Object { $_.name -eq 'Main Scene' } | Select-Object -First 1
+    $camItem = $mainSc.settings.items[0]
+    Assert ([Math]::Abs($camItem.scale.x - $camItem.scale.y) -lt 0.0001) 'Circular camera item enforces 1:1 square scale'
+    Assert (-not $camItem.PSObject.Properties['pos_rel']) 'pos_rel cleared so OBS uses updated coordinates'
+    Assert ($camItem.scale_filter -eq 'lanczos') 'Circular camera item uses lanczos scale filter'
+    $encOut = [System.IO.File]::ReadAllText((Join-Path $obsProf 'streamEncoder.json'), $utf8NoBom) | ConvertFrom-Json
+    Assert ($encOut.bitrate -ge 20000 -and $encOut.bitrate -le 51000) "YouTube 1440p60 bitrate tuned ($($encOut.bitrate) kbps)"
+    Assert ((Get-IniValue -Path (Join-Path $obsProf 'basic.ini') -Section 'Audio' -Key 'SampleRate') -eq '48000') 'Audio sample rate forced to 48000 Hz'
+    Assert ((Get-IniValue -Path (Join-Path $obsProf 'basic.ini') -Section 'Output' -Key 'IPFamily') -eq 'IPv4') 'IPFamily forced to IPv4'
+    Assert ((Get-IniValue -Path (Join-Path $obsProf 'basic.ini') -Section 'Output' -Key 'NewSocketLoopEnable') -eq 'true') 'NewSocketLoopEnable turned on'
+    Assert ((Get-IniValue -Path (Join-Path $obsProf 'basic.ini') -Section 'Output' -Key 'DynamicBitrate') -eq 'true') 'DynamicBitrate turned on'
+
+    # Idempotent second run + TacticalChamfer mask/border + Twitch cap check.
+    [System.IO.File]::WriteAllText((Join-Path $obsProf 'service.json'), '{"type":"rtmp_common","settings":{"service":"Twitch"}}', $utf8NoBom)
+    & $obsScript -ObsConfigDir $obsCfg -UploadMbps 300 -Theme Neon -BorderStyle TacticalChamfer -SkipPluginInstall -AllowRunningObs -Silent *>$null
+    $twitchEnc = [System.IO.File]::ReadAllText((Join-Path $obsProf 'streamEncoder.json'), $utf8NoBom) | ConvertFrom-Json
+    Assert ($twitchEnc.bitrate -le 8000) "Twitch stream bitrate stays safely capped ($($twitchEnc.bitrate) kbps)"
+    $chamferMask = [System.Drawing.Bitmap]::FromFile((Join-Path $obsCfg 'ModernHUD\CircularMask-2560x1440.png'))
+    try {
+        # Top-left corner of S=1152 bounding box is cut off (black) in TacticalChamfer vs filled in GlassCard.
+        Assert ($chamferMask.GetPixel(706, 146).R -eq 0) 'TacticalChamfer mask cuts 45-deg corners'
+    } finally { $chamferMask.Dispose() }
+
+    # Custom PNG overlay drop-in support (temp file in obs\borders, cleaned up in finally).
+    $customTestPng = Join-Path $repo 'obs\borders\_test_custom_frame.png'
+    $bmpCustom = New-Object System.Drawing.Bitmap(400, 400, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    try {
+        $gCustom = [System.Drawing.Graphics]::FromImage($bmpCustom)
+        try {
+            $gCustom.Clear([System.Drawing.Color]::Transparent)
+            $pCustom = New-Object System.Drawing.Pen([System.Drawing.Color]::Cyan, 12)
+            try { $gCustom.DrawEllipse($pCustom, 20, 20, 360, 360) } finally { $pCustom.Dispose() }
+        } finally { $gCustom.Dispose() }
+        $bmpCustom.Save($customTestPng, [System.Drawing.Imaging.ImageFormat]::Png)
+    } finally { $bmpCustom.Dispose() }
+    try {
+        & $obsScript -ObsConfigDir $obsCfg -UploadMbps 300 -BorderStyle '_test_custom_frame.png' -SkipPluginInstall -AllowRunningObs -Silent *>$null
+        Assert (Test-Path -LiteralPath (Join-Path $obsCfg 'ModernHUD\WebcamBorder-2560x1440.png')) 'Custom PNG border in obs\borders\ applies cleanly'
+    } finally {
+        Remove-Item -LiteralPath $customTestPng -Force -ErrorAction SilentlyContinue
+    }
+
+    # -Remove restores original state cleanly.
+    & $obsScript -ObsConfigDir $obsCfg -Remove -AllowRunningObs -Silent *>$null
+    $revertedColl = [System.IO.File]::ReadAllText((Join-Path $obsScenes 'Main.json'), $utf8NoBom) | ConvertFrom-Json
+    Assert (-not $revertedColl.AuxAudioDevice1.PSObject.Properties['filters']) '-Remove strips ModernHUD mic filters'
+    $revertedCam = $revertedColl.sources | Where-Object { $_.name -eq 'Webcam' } | Select-Object -First 1
+    Assert (-not $revertedCam.PSObject.Properties['filters']) '-Remove strips ModernHUD Source Record filter'
+    Assert (-not (Test-Path -LiteralPath (Join-Path $obsCfg 'ModernHUD\WebcamBorder-2560x1440.png'))) '-Remove deletes generated border PNG'
+    Assert ((Get-IniValue -Path (Join-Path $obsProf 'basic.ini') -Section 'Audio' -Key 'SampleRate') -eq '44100') '-Remove restores original basic.ini SampleRate'
+    Assert ((Get-IniValue -Path (Join-Path $obsProf 'basic.ini') -Section 'Output' -Key 'IPFamily') -eq 'IPv4+IPv6') '-Remove restores original IPFamily'
 }
 finally {
     if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }

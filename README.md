@@ -129,6 +129,19 @@ If you stream or record with OBS Studio, `obs\add-obs-scene.bat` adds a ready-ma
 
 Close OBS, then double-click `obs\add-obs-scene.bat`. Your own scenes are not changed and the scene collection is backed up first (`*.modernhud-backup`). Options: `-Camera "Logitech"` picks a webcam by name, `-Size 30` makes the circle bigger (percent of the canvas height), and `-Remove` takes everything back out.
 
+### Stream & camera optimizer (`obs\setup-obs-stream.bat`)
+
+Want cleaner mic audio, crisp full-screen webcam zooms in editing, and tuned streaming settings on any existing OBS setup? Close OBS and double-click **`obs\setup-obs-stream.bat`** (works anywhere OBS is installed, standard or portable):
+
+- **Mic audio filter chain** (`Mic/Aux` and active mic inputs): **RNNoise Noise Suppression** -> **Noise Gate** (cuts couch/TV/keyboard bleed) -> **Compressor (4:1)** -> **Limiter (-3 dB)**.
+- **Isolated webcam + clean mic recording**: automatically installs Exeldro's [Source Record](https://github.com/exeldro/obs-source-record) plugin (matching OBS 33+ or older layouts) and attaches it directly to your webcam source. While you stream normally, it saves a separate `.mkv` containing **full-frame uncropped camera + mic audio only** (no game audio) for sharp post-edit zooms and accurate speech recognition.
+- **Multiple webcam border overlays (`obs\borders\`)**: choose interactively between 5 themed HUD styles (**CyberHUD**, **NeonPulse**, **TacticalChamfer**, **GlassCard**, **MinimalRing**) or `None` — or drop any custom `.png` overlay into `obs\borders\` and pick it from the menu. Each style pairs automatically with a matching smooth mask (circle, chamfered octagon, or rounded glass card), adopts your HUD theme (`Arctic`, `Neon`, `Amber`, `Violet`, `Mono`, or `-BorderColor`), and scales 1:1 with Lanczos.
+
+  ![Webcam border styles](obs/borders/preview.png)
+- **Streaming encoder & bitrate tuning**: detects your GPU (`NVENC HEVC/H.264/AV1`, `AMF`, `QSV`, `x264`), streaming service (`YouTube`, `Twitch`, etc.), and `-UploadMbps` (e.g. `obs\setup-obs-stream.bat -UploadMbps 300`), setting optimal bitrate, 2-second keyframes, `Full Resolution` multipass, and `48 kHz` / `160 kbps` AAC audio.
+
+Everything changed is backed up (`*.pre-stream-setup.bak`). Run `obs\setup-obs-stream.bat -Remove` (or `scripts\undo-all.bat`) to revert cleanly.
+
 ## Uninstall
 
 Double-click **`uninstall.bat`**. It removes the HUD files and puts back every RTSS setting the installer changed. Settings you changed yourself since then are kept. The backup folder (`Backup_ModernHUD_...` inside your RTSS folder) stays, in case you want anything from it.

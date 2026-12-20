@@ -60,18 +60,31 @@ if (-not $ObsOnly) {
 
 # ------------------------------------------------------------------- OBS
 if (-not $RtssOnly) {
-    Write-Host '=== OBS scene ===' -ForegroundColor Cyan
-    $collections = Join-Path $env:APPDATA 'obs-studio\basic\scenes'
+    Write-Host '=== OBS scene & stream setup ===' -ForegroundColor Cyan
+    $obsRoot = Join-Path $env:APPDATA 'obs-studio'
+    $collections = Join-Path $obsRoot 'basic\scenes'
+    $streamBackup = Join-Path $obsRoot 'ModernHUD\obs-stream-backup.json'
+    $hasStreamOpt = (Test-Path $streamBackup) -or ((Test-Path $collections) -and
+        [bool](Get-ChildItem $collections -Filter *.json -ErrorAction SilentlyContinue | Select-String -SimpleMatch '"ModernHUD Noise Gate"' -List))
     $hasScene = (Test-Path $collections) -and
         [bool](Get-ChildItem $collections -Filter *.json -ErrorAction SilentlyContinue | Select-String -SimpleMatch '"ModernHUD Gaming"' -List)
-    if (-not $hasScene) {
-        Write-Host '[OK] No ModernHUD scene in OBS: nothing to undo.' -ForegroundColor Green
+    $repoRoot = Split-Path -Parent $PSScriptRoot
+    if (-not $hasStreamOpt -and -not $hasScene) {
+        Write-Host '[OK] No ModernHUD changes in OBS: nothing to undo.' -ForegroundColor Green
     } else {
-        $repoRoot = Split-Path -Parent $PSScriptRoot
-        try { & (Join-Path $repoRoot 'obs\add-obs-scene.ps1') -Remove }
-        catch {
-            Write-Host "[!] OBS: $($_.Exception.Message)" -ForegroundColor Yellow
-            $failed += 'OBS'
+        if ($hasStreamOpt) {
+            try { & (Join-Path $repoRoot 'obs\setup-obs-stream.ps1') -Remove -Silent }
+            catch {
+                Write-Host "[!] OBS stream setup: $($_.Exception.Message)" -ForegroundColor Yellow
+                $failed += 'OBS stream setup'
+            }
+        }
+        if ($hasScene) {
+            try { & (Join-Path $repoRoot 'obs\add-obs-scene.ps1') -Remove }
+            catch {
+                Write-Host "[!] OBS scene: $($_.Exception.Message)" -ForegroundColor Yellow
+                $failed += 'OBS scene'
+            }
         }
     }
 }
