@@ -4,6 +4,11 @@ build/
 # Personal quick changes saved by switch-hud.ps1
 config/hud.config.local.psd1
 
+# Livestream scenes: your own settings and the pictures drawn from them
+obs/livestream/config.json
+obs/livestream/art/
+__pycache__/
+
 # Backups created inside an RTSS folder (if the repo lives there)
 Backup_CustomHUD_*
 Backup_ModernHUD_*

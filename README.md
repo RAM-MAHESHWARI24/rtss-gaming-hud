@@ -142,6 +142,10 @@ Want cleaner mic audio, crisp full-screen webcam zooms in editing, and tuned str
 
 Everything changed is backed up (`*.pre-stream-setup.bak`). Run `obs\setup-obs-stream.bat -Remove` (or `scripts\undo-all.bat`) to revert cleanly. See **[docs/OBS-STREAM-AUDIO.md](docs/OBS-STREAM-AUDIO.md)** for the couch/TV mic gate check and Desktop Audio ducking plan before enabling sidechain ducking.
 
+### Streaming with friends (`obs\livestream`)
+
+Streaming with friends? **[obs/livestream](obs/livestream/README.md)** builds a separate scene collection with up to four round cameras (your webcam and a video call), phone or browser games, and separate audio tracks.
+
 ## Uninstall
 
 Double-click **`uninstall.bat`**. It removes the HUD files and puts back every RTSS setting the installer changed. Settings you changed yourself since then are kept. The backup folder (`Backup_ModernHUD_...` inside your RTSS folder) stays, in case you want anything from it.

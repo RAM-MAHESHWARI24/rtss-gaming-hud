@@ -1,0 +1,29 @@
+{
+  "obs_dir": "",
+  "websocket": {"host": "127.0.0.1", "port": 4455},
+  "collection": "Livestream",
+  "profile": "Livestream",
+  "art_dir": "art",
+  "font": "C:/Windows/Fonts/ariblk.ttf",
+  "font_face": "Arial Black",
+
+  "webcam": "",
+  "mic": "default",
+  "people": [
+    {"id": "ME", "color": "#8CFF8C"},
+    {"id": "P2", "color": "#FFE14D", "crop": [760, 760, 280, 328]},
+    {"id": "P3", "color": "#5CC8FF", "crop": [360, 1160, 280, 328]},
+    {"id": "P4", "color": "#FF7AC8", "crop": [1160, 360, 280, 328]}
+  ],
+
+  "call_window": "Call:Chrome_WidgetWin_1:brave.exe",
+  "game_window": "Game:Chrome_WidgetWin_1:msedge.exe",
+  "phone_window": "scrcpy:SDL_app:scrcpy.exe",
+  "game_volume": 0.5,
+
+  "record_webcam_to": "",
+
+  "encoder": "obs_x264",
+  "encoder_settings": {"rate_control": "CBR", "bitrate": 8000, "keyint_sec": 2, "profile": "high"},
+  "record_dir": ""
+}

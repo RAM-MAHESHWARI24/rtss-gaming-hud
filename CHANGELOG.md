@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `obs\livestream`: a Python script that builds an OBS scene collection for streaming with friends: up to four round cameras, scenes for browser and phone games, evened-out voices, separate audio tracks, a streaming profile and an OBS settings backup without keys. Offline tests in `tests\test_livestream.py`.
+
 ## 2.2.0 (2026-12)
 
 ### Added
