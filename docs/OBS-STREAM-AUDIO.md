@@ -1,49 +1,59 @@
-# OBS Audio, Source Record & Desktop Audio Ducking Plan
+# OBS sound: two players on one couch
 
-Notes for verifying microphone gating and deciding on **Desktop Audio ducking** when streaming from a couch with TV speakers via [`obs\setup-obs-stream.bat`](../obs/setup-obs-stream.bat).
+Two ways to set up the sound of a stream. Use one of them:
 
-## 1. Current Verified Baseline
+| Script | For |
+| :--- | :--- |
+| [`obs\setup-couch-audio.bat`](../obs/setup-couch-audio.bat) | two people in one room, the game on a TV or speaker: both mics, ducking, separate recording tracks. **This page.** |
+| [`obs\setup-obs-stream.bat`](../obs/setup-obs-stream.bat) | one person: mic filters, webcam border, webcam recording, encoder settings. No ducking. It leaves microphones alone that the couch script has set up. |
 
-- **Mic filter chain (`Mic/Aux`):**
-  1. `ModernHUD Noise Suppression` (RNNoise)
-  2. `ModernHUD Noise Gate` (open `-32 dB`, close `-40 dB`)
-  3. `ModernHUD Compressor` (`4:1`)
-  4. `ModernHUD Limiter` (`-3 dB` ceiling)
-- **Isolated webcam + mic recording (`ModernHUD Source Record`):**
-  Saves a separate `.mkv` containing full-frame uncropped webcam video paired with **`Mic/Aux` only** (zero Desktop Audio). Because this track already excludes game audio, adding or skipping Desktop Audio ducking on the stream mix will **not** affect your separate edit/speech-recognition recording.
-- **Desktop Audio ducking status:**
-  **Not enabled yet** (`Desktop Audio` stays un-ducked by default until tested with real TV speakers from the couch).
+## 1. Run it
 
-## 2. Couch + TV Pre-Check (Required Before Pushing Ducking)
+Close OBS, then double-click `obs\setup-couch-audio.bat`. It finds OBS (installed or portable) and the current scene collection, makes a backup, and changes only the sound:
 
-With **TV speakers** instead of headphones, enabling sidechain ducking without checking gate bleed first can cause a **"pumping / breathing" volume loop**:
+| Source | Filters, in this order |
+| :--- | :--- |
+| Each microphone | RNNoise > Noise Gate (open -28, close -34, attack 5, hold 300, release 250) > Compressor (5:1, -26 dB, attack **1 ms**, release 100, gain +11) > Limiter (-9 dB, release 80) |
+| Game sound, fader -6 dB | one ducking Compressor per microphone (2:1, -28 dB, attack 20, release 400, Sidechain/Ducking Source = that mic) > Limiter (-9 dB, release 100) |
+| Recording | track 1 everything, 2 mic 1, 3 mic 2, 4 game. The stream gets track 1 |
 
-```text
-Loud TV audio opens Mic Noise Gate
-  -> Sidechain ducks Desktop Audio
-    -> TV gets quieter -> Mic Noise Gate closes
-      -> Desktop Audio swells back up -> repeats
-```
+| Option | |
+| :--- | :--- |
+| `-Check` | only shows the microphones and game sources it finds, and their filters. OBS may be open |
+| `-SplitStereoMic` | one receiver, one device, player 1 left and player 2 right: makes two microphones out of it |
+| `-Mic "name 1,name 2"`, `-Game "name"` | pick sources by name |
+| `-MicGainDb "3,-2"`, `-GateOpenDb -30`, `-GameFaderDb -8`, `-NoDucking` | other values. Running it again replaces the old ones |
+| `-RawTracks` | for the sound test: also records the microphones without filters on tracks 5 and 6 (not on the stream) |
+| `-Remove` | puts everything back |
 
-Before enabling Desktop Audio ducking in OBS or pushing ducking defaults into [`obs\setup-obs-stream.ps1`](../obs/setup-obs-stream.ps1), run this quick check in the real room:
+If you rename a microphone in OBS, run the script again: OBS finds the ducking source by its name.
 
-1. Sit at your normal **couch** position with the **TV** at your usual gaming volume (including loud combat, gunfire, or dialogue).
-2. Stay silent for 20-30 seconds and watch the **`Mic/Aux` meter** in OBS (or record a short unlisted test).
-3. Decide based on what `Mic/Aux` does during loud TV scenes:
-   - **Stays completely silent / gated between your speech:** Safe to enable gentle Desktop Audio ducking.
-   - **Occasionally opens from TV speakers:** First tighten the gate (for example `-GateOpenDb -26 -GateCloseDb -34`) and re-check. If loud TV scenes still leak in, **skip automatic ducking** and instead lower the `Desktop Audio` mixer slider by `-6` to `-8 dB` permanently for zero pumping risk.
+## 2. Set the levels (once, 2 minutes)
 
-## 3. Planned Sidechain Ducking Settings (Post-Check)
+The numbers fit a microphone that peaks at **-15 to -10 dB** when you talk normally.
 
-Once couch TV gating is confirmed clean, the planned filter on `Desktop Audio` (`DesktopAudioDevice1`) is an OBS **Compressor** (`compressor_filter`) sidechained to `Mic/Aux` with gentle values (soft ~4-6 dB dip when speaking, without chopping cutscenes):
+1. Filters of both mics off (the eye icons). Talk normally and look at the meter. Change the gain on the receiver or in Windows, not with the OBS fader. Both players the same; a shout stays under -3.
+2. Only *Couch Noise Suppression* on, nobody talks, a loud fight on the TV. What the meter shows now is the **leak**. It should stay under **-34**. If not: turn the TV down or bring the microphones closer to the mouth. Only if that is not possible, open the gate later: `-GateOpenDb` = leak + 5.
+3. All filters on. The game drops about 9 dB while somebody talks and comes back in half a second.
 
-| Setting | Planned Value | Why |
+**Why the leak matters most.** Ducking changes only the game sound inside OBS; the TV in the room stays as loud as it is. Game sound that gets in through a microphone is not ducked at all, and when it is loud enough to open the gate, the stream's game sound dips although nobody talks.
+
+## 3. Sound test (6 minutes, unlisted)
+
+Run `obs\setup-couch-audio.bat -RawTracks` (plus your other options), and in OBS tick Settings > General > *Automatically record when streaming*. TV at the usual volume, the same during the whole test. Say the number out loud before each part.
+
+| Part | Length | What |
 | :--- | :--- | :--- |
-| **Ratio** | `3:1` to `3.5:1` | Gentle dip rather than hard mute |
-| **Threshold** | `-28 dB` to `-25 dB` | Triggers reliably on speech, ignores soft mic breath |
-| **Attack** | `20 ms` | Smooth transition at the start of speech |
-| **Release** | `350 ms` | Avoids choppy swelling between words |
-| **Output Gain** | `0 dB` | Keeps normal game volume untouched when silent |
-| **Sidechain/Ducking Source** | `Mic/Aux` | Keys only off your filtered mic |
+| start | | clap three times |
+| 1 | 20 s | nobody talks, game paused |
+| 2 | 40 s | nobody talks, **loudest fight of the game** |
+| 3 | 20 s | player 1 talks normally, game paused |
+| 4 | 20 s | player 2 the same |
+| 5 | 30 s | player 1 talks, game loud |
+| 6 | 30 s | player 2 the same |
+| 7 | 30 s | both talk at once, game loud |
+| 8 | 15 s | both shout as after a win |
+| 9 | 20 s | both talk quietly, game on |
+| 10 | 2 min | play a normal round |
 
-When verified live on the couch, add this to [`obs\setup-obs-stream.ps1`](../obs/setup-obs-stream.ps1) with an opt-out switch (such as `-SkipAudioDucking`) and matching coverage in [`tests\Test-Build.ps1`](../tests/Test-Build.ps1).
+What a good result looks like: nothing at 0 dB in part 8, the game about 9 dB lower in parts 5 to 7 and not lower in part 2, no swallowed words in part 9, both voices equally loud in parts 3 and 4. Run the script again without `-RawTracks` afterwards.

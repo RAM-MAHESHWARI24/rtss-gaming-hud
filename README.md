@@ -140,7 +140,11 @@ Want cleaner mic audio, crisp full-screen webcam zooms in editing, and tuned str
   ![Webcam border styles](obs/borders/preview.png)
 - **Streaming encoder & bitrate tuning**: detects your GPU (`NVENC HEVC/H.264/AV1`, `AMF`, `QSV`, `x264`), streaming service (`YouTube`, `Twitch`, etc.), and `-UploadMbps` (e.g. `obs\setup-obs-stream.bat -UploadMbps 300`), setting optimal bitrate, 2-second keyframes, `Full Resolution` multipass, and `48 kHz` / `160 kbps` AAC audio.
 
-Everything changed is backed up (`*.pre-stream-setup.bak`). Run `obs\setup-obs-stream.bat -Remove` (or `scripts\undo-all.bat`) to revert cleanly. See **[docs/OBS-STREAM-AUDIO.md](docs/OBS-STREAM-AUDIO.md)** for the couch/TV mic gate check and Desktop Audio ducking plan before enabling sidechain ducking.
+Everything changed is backed up (`*.pre-stream-setup.bak`). Run `obs\setup-obs-stream.bat -Remove` (or `scripts\undo-all.bat`) to revert cleanly.
+
+### Two players on one couch (`obs\setup-couch-audio.bat`)
+
+Two mics in one room and the game on a TV or speaker? Close OBS and double-click **`obs\setup-couch-audio.bat`**. It finds OBS and sets up only the sound: noise suppression, gate, compressor and limiter on every mic, game sound that gets quieter while somebody talks, and a recording with each mic and the game on its own track. `-SplitStereoMic` is for a receiver that carries both players on one device, `-Check` only looks, `-Remove` undoes it. Level check and a 6-minute sound test: **[docs/OBS-STREAM-AUDIO.md](docs/OBS-STREAM-AUDIO.md)**.
 
 ### Streaming with friends (`obs\livestream`)
 

@@ -1192,6 +1192,10 @@ if (-not $SkipMicFilters) {
             Write-Warn2 "Adjusted GateCloseDb from $tmpDb to $GateCloseDb so it stays below GateOpenDb ($GateOpenDb)."
         }
         foreach ($m in $micDevices) {
+            if (@(Get-JsonProp $m 'filters' @() | Where-Object { $_ -and $_.name.StartsWith('Couch ') }).Count -gt 0) {
+                Write-Ok "Mic '$($m.name)' keeps its filters from setup-couch-audio.ps1."
+                continue
+            }
             $existingFilters = @()
             if (Get-JsonProp $m 'filters') {
                 $existingFilters = @($m.filters | Where-Object { -not $_.name.StartsWith($Prefix) })

@@ -14,7 +14,9 @@
     2. OBS (obs\add-obs-scene.ps1 -Remove): takes the "ModernHUD Gaming"
        scene, its helper scenes and sources, and the generated circle mask
        back out of your scene collection. Sources that were yours before
-       (e.g. a webcam the scene reused) stay. OBS must be closed.
+       (e.g. a webcam the scene reused) stay. The couch sound setup
+       (obs\setup-couch-audio.ps1 -Remove) is undone in every collection it
+       was used in. OBS must be closed.
 
     A step with nothing to undo is skipped. The backups the scripts made
     (RTSS\Backup_ModernHUD_*, *.modernhud-backup next to the OBS collection)
@@ -69,7 +71,19 @@ if (-not $RtssOnly) {
     $hasScene = (Test-Path $collections) -and
         [bool](Get-ChildItem $collections -Filter *.json -ErrorAction SilentlyContinue | Select-String -SimpleMatch '"ModernHUD Gaming"' -List)
     $repoRoot = Split-Path -Parent $PSScriptRoot
-    if (-not $hasStreamOpt -and -not $hasScene) {
+    $couchState = Join-Path $obsRoot 'ModernHUD\couch-audio.json'
+    $couchCollections = @()
+    if (Test-Path $couchState) { $couchCollections = @(([IO.File]::ReadAllText($couchState) | ConvertFrom-Json).PSObject.Properties.Name) }
+    foreach ($c in $couchCollections) {     # first: it switches the older mic filters on again
+        try { & (Join-Path $repoRoot 'obs\setup-couch-audio.ps1') -Remove -Silent -Collection $c }
+        catch {
+            Write-Host "[!] OBS couch sound (${c}): $($_.Exception.Message)" -ForegroundColor Yellow
+            $failed += "OBS couch sound ($c)"
+        }
+    }
+    if (-not $hasStreamOpt -and -not $hasScene -and $couchCollections.Count) {
+        Write-Host '[OK] No other ModernHUD changes in OBS.' -ForegroundColor Green
+    } elseif (-not $hasStreamOpt -and -not $hasScene) {
         Write-Host '[OK] No ModernHUD changes in OBS: nothing to undo.' -ForegroundColor Green
     } else {
         if ($hasStreamOpt) {

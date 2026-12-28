@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- `obs\setup-couch-audio.bat`: sound for two players in one room. Mic chain without clipped shouts, ducking per microphone, a stereo receiver split into two microphones, separate recording tracks, raw tracks for a sound test, full undo (`-Remove`, also through `scripts\undo-all.bat`). Offline tests in `tests\Test-CouchAudio.ps1`.
 - `obs\livestream`: a Python script that builds an OBS scene collection for streaming with friends: up to four round cameras, scenes for browser and phone games, evened-out voices, separate audio tracks, a streaming profile and an OBS settings backup without keys. Offline tests in `tests\test_livestream.py`.
 
 ## 2.2.0 (2026-12)
